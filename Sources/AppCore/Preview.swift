@@ -36,10 +36,41 @@ public enum Preview {
             let orientation = ExifReader.read([UInt8](data))?.orientation ?? 1
             if orientation <= 1, let (w, h) = imageSize(data) { return (url.path, w, h) }
         }
-        guard let image = PhotoPixels.image(url), let pixels = PhotoPixels.render(image), let jpeg = encode(pixels, quality: 92) else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let out = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent + "-view.jpg")
+        if ImageFormats.isRaw(url), let made = cameraJPEG(of: url, to: out) { return made }
+        guard let image = PhotoPixels.image(url), let pixels = PhotoPixels.render(image), let jpeg = encode(pixels, quality: 92) else { return nil }
         guard (try? jpeg.write(to: out, options: .atomic)) != nil else { return nil }
+        return (out.path, pixels.width, pixels.height)
+    }
+
+    /// The camera's own full-size JPEG inside a Pentax PEF or DNG, upright.
+    /// Developing a 36 MP RAW with LibRaw takes several seconds, where Core
+    /// Image on the Mac takes well under one, so the focus check shows the
+    /// camera's JPEG when it is (nearly) full size, as the camera does.
+    static func cameraJPEG(of url: URL, to out: URL) -> (String, Int, Int)? {
+        guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
+        let bytes = [UInt8](data)
+        var rawW: Int32 = 0, rawH: Int32 = 0
+        guard ib_raw_size(bytes, bytes.count, &rawW, &rawH) == 0, rawW > 0, rawH > 0 else { return nil }
+        var length = 0
+        var flip: Int32 = 0
+        guard let thumb = ib_raw_thumbnail(bytes, bytes.count, &length, &flip), length > 0 else { return nil }
+        defer { ib_free(thumb) }
+        let jpeg = [UInt8](UnsafeBufferPointer(start: thumb, count: length))
+        var w: Int32 = 0, h: Int32 = 0
+        guard ib_image_size(jpeg, jpeg.count, &w, &h) != 0,
+              Double(max(w, h)) >= 0.9 * Double(max(rawW, rawH)) else { return nil }
+        if flip == 0 {
+            guard (try? Data(jpeg).write(to: out, options: .atomic)) != nil else { return nil }
+            return (out.path, Int(w), Int(h))
+        }
+        // A portrait or upside-down shot: turned as the RAW would be.
+        let orientation = flip == 6 ? 6 : flip == 3 ? 3 : flip == 5 ? 8 : 1
+        guard let decoded = PhotoPixels.decodeImage(jpeg, applyOrientation: false),
+              let pixels = PhotoPixels.render(PhotoPixels.oriented(decoded, orientation)),
+              let encoded = encode(pixels, quality: 92),
+              (try? encoded.write(to: out, options: .atomic)) != nil else { return nil }
         return (out.path, pixels.width, pixels.height)
     }
 

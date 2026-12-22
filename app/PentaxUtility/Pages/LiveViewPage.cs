@@ -217,7 +217,9 @@ public sealed class LiveViewPage : ToolPage
     private bool _decoding;
     private async void OnFrame(byte[] jpeg, double fps)
     {
-        if (!_active || _decoding || _focusCheck.IsVisible) return;
+        // While the focus check shot is taken, opened and shown, live view
+        // stands still under its message, as on the Mac.
+        if (!_active || _decoding || _focusState != "idle" && _focusState != "failed") return;
         _decoding = true;
         var image = await U.BitmapFromBytes(jpeg);
         _decoding = false;
@@ -308,6 +310,7 @@ public sealed class LiveViewPage : ToolPage
     private void UpdateFocusCheck(JsonElement? fc, int zoom)
     {
         var state = fc.Str("state") ?? "idle";
+        _focusState = state;
         var showingCheck = state == "ready";
         if (!showingCheck && _focusImagePath != null)
         {
@@ -366,6 +369,7 @@ public sealed class LiveViewPage : ToolPage
     }
 
     private int _focusZoom = 1, _focusGeneration;
+    private string _focusState = "idle";
     private PixelRect _focusCrop;
 
     /// The focus check shot is a whole photo (36 MP on a K-1). Only the part

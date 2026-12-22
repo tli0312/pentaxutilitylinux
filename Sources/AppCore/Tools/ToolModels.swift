@@ -23,6 +23,27 @@ public enum ToolModels {
         let pixelShift = PixelShiftModel(session: session)
         let viewer = ViewerModel(session: session)
         self.viewer = viewer
+        // The Mac's views read the session directly; here each tool publishes
+        // its own state, so the tools that show the camera's controls publish
+        // again when those change (a camera connecting, control mode, the lens).
+        let watch = SessionWatch()
+        session.publishListeners.append { [weak session] in
+            guard let session else { return }
+            let key = "\(session.canShoot)|\(session.liveViewActive)|"
+                + session.controls.map { "\($0.kind):\($0.changeable):\($0.allowed.count):\($0.current)" }.joined(separator: ",")
+            guard key != watch.key else { return }
+            watch.key = key
+            lensTest.publish()
+            fineTune.publish()
+            stack.publish()
+            star.publish()
+        }
         return [live, hotPixels, dust, photoInfo, health, star, film, fineTune, lensTest, stack, pixelShift, viewer]
     }
+}
+
+/// The last session state the shooting tools were published for.
+@CoreActor
+final class SessionWatch {
+    var key = ""
 }

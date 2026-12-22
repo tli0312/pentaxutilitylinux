@@ -87,6 +87,10 @@ public final class Session: CorePart {
     /// Called with each live view frame (Live View, Film Scanning, Star Focus).
     public var liveViewListeners: [(Data) -> Void] = []
     public var liveViewActiveListeners: [(Bool) -> Void] = []
+    /// Called after each publish, so tools whose state shows the camera's
+    /// controls (Lens Test's apertures, the Shoot buttons) can follow them.
+    public var publishListeners: [() -> Void] = []
+    private var notifying = false
 
     private var watcher: CameraWatcher?
     private var device: PortableDevice?
@@ -543,11 +547,14 @@ public final class Session: CorePart {
         focusCheck = FocusCheckState(state: "loading", name: chosen.lastPathComponent)
         focusCheckLoad?.cancel()
         let folder = engineConfig().folder(for: .focusCheck)
+        publish()
+        let started = Date()
         focusCheckLoad = Task { @CoreActor in
             let loaded = await Task.detached(priority: .userInitiated) { () -> (String, Int, Int)? in
                 Preview.uprightJPEG(of: chosen, in: folder)
             }.value
             guard !Task.isCancelled else { return }
+            self.record(String(format: "Focus check picture %@ in %.1f s", loaded == nil ? "failed" : "ready", Date().timeIntervalSince(started)))
             if let (path, w, h) = loaded {
                 self.focusCheck = FocusCheckState(state: "ready", name: chosen.lastPathComponent, imagePath: path, width: w, height: h)
             } else {
@@ -804,6 +811,10 @@ public final class Session: CorePart {
 
     public func publish() {
         EventSink.shared.send("state", part: partName, value: SessionState(self))
+        guard !notifying else { return }
+        notifying = true
+        publishListeners.forEach { $0() }
+        notifying = false
     }
 }
 

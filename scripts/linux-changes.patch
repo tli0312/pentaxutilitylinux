@@ -92,7 +92,7 @@ index ce14568..e8e90d0 100644
      private let file: URL
      private let lock = NSLock()
 diff --git a/Sources/AppCore/Preview.swift b/Sources/AppCore/Preview.swift
-index 5e9a2d0..3816ab3 100644
+index 5e9a2d0..409a4f0 100644
 --- a/Sources/AppCore/Preview.swift
 +++ b/Sources/AppCore/Preview.swift
 @@ -2,7 +2,7 @@
@@ -104,8 +104,54 @@ index 5e9a2d0..3816ab3 100644
  import Foundation
  import ImageKit
  import ImagingBridge
+@@ -36,13 +36,44 @@ public enum Preview {
+             let orientation = ExifReader.read([UInt8](data))?.orientation ?? 1
+             if orientation <= 1, let (w, h) = imageSize(data) { return (url.path, w, h) }
+         }
+-        guard let image = PhotoPixels.image(url), let pixels = PhotoPixels.render(image), let jpeg = encode(pixels, quality: 92) else { return nil }
+         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+         let out = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent + "-view.jpg")
++        if ImageFormats.isRaw(url), let made = cameraJPEG(of: url, to: out) { return made }
++        guard let image = PhotoPixels.image(url), let pixels = PhotoPixels.render(image), let jpeg = encode(pixels, quality: 92) else { return nil }
+         guard (try? jpeg.write(to: out, options: .atomic)) != nil else { return nil }
+         return (out.path, pixels.width, pixels.height)
+     }
+ 
++    /// The camera's own full-size JPEG inside a Pentax PEF or DNG, upright.
++    /// Developing a 36 MP RAW with LibRaw takes several seconds, where Core
++    /// Image on the Mac takes well under one, so the focus check shows the
++    /// camera's JPEG when it is (nearly) full size, as the camera does.
++    static func cameraJPEG(of url: URL, to out: URL) -> (String, Int, Int)? {
++        guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return nil }
++        let bytes = [UInt8](data)
++        var rawW: Int32 = 0, rawH: Int32 = 0
++        guard ib_raw_size(bytes, bytes.count, &rawW, &rawH) == 0, rawW > 0, rawH > 0 else { return nil }
++        var length = 0
++        var flip: Int32 = 0
++        guard let thumb = ib_raw_thumbnail(bytes, bytes.count, &length, &flip), length > 0 else { return nil }
++        defer { ib_free(thumb) }
++        let jpeg = [UInt8](UnsafeBufferPointer(start: thumb, count: length))
++        var w: Int32 = 0, h: Int32 = 0
++        guard ib_image_size(jpeg, jpeg.count, &w, &h) != 0,
++              Double(max(w, h)) >= 0.9 * Double(max(rawW, rawH)) else { return nil }
++        if flip == 0 {
++            guard (try? Data(jpeg).write(to: out, options: .atomic)) != nil else { return nil }
++            return (out.path, Int(w), Int(h))
++        }
++        // A portrait or upside-down shot: turned as the RAW would be.
++        let orientation = flip == 6 ? 6 : flip == 3 ? 3 : flip == 5 ? 8 : 1
++        guard let decoded = PhotoPixels.decodeImage(jpeg, applyOrientation: false),
++              let pixels = PhotoPixels.render(PhotoPixels.oriented(decoded, orientation)),
++              let encoded = encode(pixels, quality: 92),
++              (try? encoded.write(to: out, options: .atomic)) != nil else { return nil }
++        return (out.path, pixels.width, pixels.height)
++    }
++
+     /// A picture for a screen, as base64 PNG or JPEG text.
+     public static func base64(_ pixels: PhotoPixelData?, png: Bool = false, quality: Int = 88) -> String? {
+         guard let pixels, let data = encode(pixels, png: png, quality: quality) else { return nil }
 diff --git a/Sources/AppCore/Session.swift b/Sources/AppCore/Session.swift
-index 4150b39..3254d06 100644
+index 4150b39..db3ad9f 100644
 --- a/Sources/AppCore/Session.swift
 +++ b/Sources/AppCore/Session.swift
 @@ -4,7 +4,7 @@
@@ -140,7 +186,14 @@ index 4150b39..3254d06 100644
      public private(set) var stuckPhoto = false
      public private(set) var liveViewActive = false
      public private(set) var cameraInfo: CameraInfoReport?
-@@ -74,7 +90,7 @@ public final class Session: CorePart {
+@@ -71,10 +87,14 @@ public final class Session: CorePart {
+     /// Called with each live view frame (Live View, Film Scanning, Star Focus).
+     public var liveViewListeners: [(Data) -> Void] = []
+     public var liveViewActiveListeners: [(Bool) -> Void] = []
++    /// Called after each publish, so tools whose state shows the camera's
++    /// controls (Lens Test's apertures, the Shoot buttons) can follow them.
++    public var publishListeners: [() -> Void] = []
++    private var notifying = false
  
      private var watcher: CameraWatcher?
      private var device: PortableDevice?
@@ -149,7 +202,7 @@ index 4150b39..3254d06 100644
      private var engine: TetherEngine?
      private var loggingTransport: LoggingTransport?
      private var engineTask: Task<Void, Never>?
-@@ -104,10 +120,9 @@ public final class Session: CorePart {
+@@ -104,10 +124,9 @@ public final class Session: CorePart {
      }
  
      nonisolated func makeLogClosure() -> @Sendable (String) -> Void {
@@ -162,7 +215,7 @@ index 4150b39..3254d06 100644
              Task { @CoreActor in Session.shared.record(text) }
          }
      }
-@@ -145,7 +160,7 @@ public final class Session: CorePart {
+@@ -145,7 +164,7 @@ public final class Session: CorePart {
              record(note)
          case .failed(let message):
              record("Couldn't list cameras: \(message)")
@@ -171,7 +224,7 @@ index 4150b39..3254d06 100644
          }
          publish()
      }
-@@ -170,6 +185,9 @@ public final class Session: CorePart {
+@@ -170,6 +189,9 @@ public final class Session: CorePart {
          settingClock = false
          clock = nil
          if focusCheck.state == "waiting" { focusCheck = FocusCheckState() }
@@ -181,7 +234,7 @@ index 4150b39..3254d06 100644
          mode = .searching
          statusText = "Looking for a Pentax camera on USB…"
      }
-@@ -178,21 +196,31 @@ public final class Session: CorePart {
+@@ -178,21 +200,31 @@ public final class Session: CorePart {
          engineTask?.cancel()
          transport?.close()
          let logLine = makeLogClosure()
@@ -222,7 +275,7 @@ index 4150b39..3254d06 100644
          logged.verbose = settings.values.verboseLogging
          loggingTransport = logged
          generation += 1
-@@ -232,7 +260,7 @@ public final class Session: CorePart {
+@@ -232,7 +264,7 @@ public final class Session: CorePart {
              connectListeners.forEach { $0(summary) }
              if settings.values.setClockOnConnect, let engine {
                  settingClock = true
@@ -231,7 +284,7 @@ index 4150b39..3254d06 100644
                  Task { await engine.enqueue(.setClock) }
              }
              mode = summary.vendorMode ? .tethered : .basic
-@@ -279,7 +307,7 @@ public final class Session: CorePart {
+@@ -279,7 +311,7 @@ public final class Session: CorePart {
              if settingClock {
                  settingClock = false
                  if reading.justSet {
@@ -240,7 +293,7 @@ index 4150b39..3254d06 100644
                  } else if let problem = reading.problem {
                      showProblem(problem)
                  }
-@@ -326,6 +354,115 @@ public final class Session: CorePart {
+@@ -326,6 +358,115 @@ public final class Session: CorePart {
          if recentPhotos.count > 30 { recentPhotos.removeLast(recentPhotos.count - 30) }
      }
  
@@ -356,7 +409,22 @@ index 4150b39..3254d06 100644
      public func showProblem(_ message: String) {
          problem = message
          record("PROBLEM: \(message)")
-@@ -511,7 +648,7 @@ public final class Session: CorePart {
+@@ -406,11 +547,14 @@ public final class Session: CorePart {
+         focusCheck = FocusCheckState(state: "loading", name: chosen.lastPathComponent)
+         focusCheckLoad?.cancel()
+         let folder = engineConfig().folder(for: .focusCheck)
++        publish()
++        let started = Date()
+         focusCheckLoad = Task { @CoreActor in
+             let loaded = await Task.detached(priority: .userInitiated) { () -> (String, Int, Int)? in
+                 Preview.uprightJPEG(of: chosen, in: folder)
+             }.value
+             guard !Task.isCancelled else { return }
++            self.record(String(format: "Focus check picture %@ in %.1f s", loaded == nil ? "failed" : "ready", Date().timeIntervalSince(started)))
+             if let (path, w, h) = loaded {
+                 self.focusCheck = FocusCheckState(state: "ready", name: chosen.lastPathComponent, imagePath: path, width: w, height: h)
+             } else {
+@@ -511,7 +655,7 @@ public final class Session: CorePart {
      public func setClock() {
          guard let engine, !settingClock else { return }
          settingClock = true
@@ -365,7 +433,7 @@ index 4150b39..3254d06 100644
          Task { await engine.enqueue(.setClock) }
          publish()
      }
-@@ -524,7 +661,7 @@ public final class Session: CorePart {
+@@ -524,7 +668,7 @@ public final class Session: CorePart {
              return
          }
          var environment = SystemInfo.summary
@@ -374,7 +442,7 @@ index 4150b39..3254d06 100644
          environment += "\n" + PortableDevices.usbReport()
          statusText = "Running camera check…"
          Task { await engine.enqueue(.diagnostics(environment: environment)) }
-@@ -533,6 +670,8 @@ public final class Session: CorePart {
+@@ -533,6 +677,8 @@ public final class Session: CorePart {
  
      public func reconnect() {
          record("Reconnecting")
@@ -383,7 +451,7 @@ index 4150b39..3254d06 100644
          problem = nil
          stopInterval()
          let oldTask = engineTask
-@@ -650,6 +789,7 @@ public final class Session: CorePart {
+@@ -650,6 +796,7 @@ public final class Session: CorePart {
          case "startInterval": startInterval()
          case "stopInterval": stopInterval(); publish()
          case "dismissProblem": dismissProblem()
@@ -391,7 +459,18 @@ index 4150b39..3254d06 100644
          case "settings":
              let oldFolder = settings.values.folderPath
              settings.apply(args)
-@@ -802,6 +942,7 @@ struct SessionState: Encodable {
+@@ -664,6 +811,10 @@ public final class Session: CorePart {
+ 
+     public func publish() {
+         EventSink.shared.send("state", part: partName, value: SessionState(self))
++        guard !notifying else { return }
++        notifying = true
++        publishListeners.forEach { $0() }
++        notifying = false
+     }
+ }
+ 
+@@ -802,6 +953,7 @@ struct SessionState: Encodable {
      let capture: Capture
      let recentPhotos: [Session.LoggedPhoto]
      let problem: String?
@@ -399,7 +478,7 @@ index 4150b39..3254d06 100644
      let stuckPhoto: Bool
      let liveViewActive: Bool
      let focusCheck: Session.FocusCheckState
-@@ -843,6 +984,7 @@ struct SessionState: Encodable {
+@@ -843,6 +995,7 @@ struct SessionState: Encodable {
          }
          recentPhotos = s.recentPhotos
          problem = s.problem
@@ -471,6 +550,38 @@ index 1be660a..0ba24f2 100644
          }
          let frame = CGRect(x: 0, y: 0, width: CGFloat(whole.width), height: CGFloat(whole.height))
          let longEdge = max(whole.width, whole.height)
+diff --git a/Sources/AppCore/Tools/ToolModels.swift b/Sources/AppCore/Tools/ToolModels.swift
+index 5bbb60d..df4d5c4 100644
+--- a/Sources/AppCore/Tools/ToolModels.swift
++++ b/Sources/AppCore/Tools/ToolModels.swift
+@@ -23,6 +23,27 @@ public enum ToolModels {
+         let pixelShift = PixelShiftModel(session: session)
+         let viewer = ViewerModel(session: session)
+         self.viewer = viewer
++        // The Mac's views read the session directly; here each tool publishes
++        // its own state, so the tools that show the camera's controls publish
++        // again when those change (a camera connecting, control mode, the lens).
++        let watch = SessionWatch()
++        session.publishListeners.append { [weak session] in
++            guard let session else { return }
++            let key = "\(session.canShoot)|\(session.liveViewActive)|"
++                + session.controls.map { "\($0.kind):\($0.changeable):\($0.allowed.count):\($0.current)" }.joined(separator: ",")
++            guard key != watch.key else { return }
++            watch.key = key
++            lensTest.publish()
++            fineTune.publish()
++            stack.publish()
++            star.publish()
++        }
+         return [live, hotPixels, dust, photoInfo, health, star, film, fineTune, lensTest, stack, pixelShift, viewer]
+     }
+ }
++
++/// The last session state the shooting tools were published for.
++@CoreActor
++final class SessionWatch {
++    var key = ""
++}
 diff --git a/Sources/AppCore/Viewer/ViewerModel.swift b/Sources/AppCore/Viewer/ViewerModel.swift
 index d5ddb84..c7da84b 100644
 --- a/Sources/AppCore/Viewer/ViewerModel.swift
