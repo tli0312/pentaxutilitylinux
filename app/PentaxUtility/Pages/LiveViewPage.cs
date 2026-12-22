@@ -10,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
 using Line = Avalonia.Controls.Shapes.Line;
@@ -216,7 +217,7 @@ public sealed class LiveViewPage : ToolPage
     private bool _decoding;
     private async void OnFrame(byte[] jpeg, double fps)
     {
-        if (!_active || _decoding) return;
+        if (!_active || _decoding || _focusCheck.IsVisible) return;
         _decoding = true;
         var image = await U.BitmapFromBytes(jpeg);
         _decoding = false;
@@ -308,6 +309,12 @@ public sealed class LiveViewPage : ToolPage
     {
         var state = fc.Str("state") ?? "idle";
         var showingCheck = state == "ready";
+        if (!showingCheck && _focusImagePath != null)
+        {
+            // The next shot may reuse the file name, so it is read again.
+            _focusImagePath = null;
+            _focusGeneration++;
+        }
         _focusCheck.Show(showingCheck);
         _picture.Show(!showingCheck);
         _placeholderButton.Show(false);
@@ -331,18 +338,14 @@ public sealed class LiveViewPage : ToolPage
                 _focusW = fc.Int("width") ?? 0;
                 _focusH = fc.Int("height") ?? 0;
                 _focusCheckTitle.Text = $"Focus check: {fc.Str("name")}, {_focusW} × {_focusH}";
+                var zoomChanged = zoom != _focusZoom;
+                _focusZoom = zoom;
                 if (path != _focusImagePath)
                 {
                     _focusImagePath = path;
-                    _focusImage.Source = U.Bitmap(path);
+                    LoadFocusCheck(path);
                 }
-                _focusImage.Width = _focusW * zoom;
-                _focusImage.Height = _focusH * zoom;
-                // Scroll so the focus point is in the middle, as the Mac's crop is.
-                _focusScroll.UpdateLayout();
-                var x = Math.Max(0, _px * _focusW * zoom - _focusScroll.Viewport.Width / 2);
-                var y = Math.Max(0, _py * _focusH * zoom - _focusScroll.Viewport.Height / 2);
-                _focusScroll.Offset = new Vector(x, y);
+                else if (zoomChanged) PlaceFocusCheck();
                 break;
             default:
                 if (_active)
@@ -360,6 +363,69 @@ public sealed class LiveViewPage : ToolPage
                 }
                 break;
         }
+    }
+
+    private int _focusZoom = 1, _focusGeneration;
+    private PixelRect _focusCrop;
+
+    /// The focus check shot is a whole photo (36 MP on a K-1). Only the part
+    /// around the focus point is shown, cut out off the window's thread: a
+    /// bitmap that size, drawn whole, could wait to appear until the next
+    /// click, and decoding it on the window's thread held up live view.
+    private async void LoadFocusCheck(string? path)
+    {
+        var generation = ++_focusGeneration;
+        _focusImage.Source = null;
+        if (path == null) return;
+        double px = _px, py = _py;
+        var result = await Task.Run(() => FocusCrop(path, px, py));
+        if (generation != _focusGeneration) { result.bitmap?.Dispose(); return; }
+        var old = _focusImage.Source as Bitmap;
+        _focusImage.Source = result.bitmap;
+        _focusCrop = result.crop;
+        if (!ReferenceEquals(old, result.bitmap)) old?.Dispose();
+        PlaceFocusCheck();
+    }
+
+    private const int FocusCropSize = 2400;
+
+    private static (Bitmap? bitmap, PixelRect crop) FocusCrop(string path, double px, double py)
+    {
+        try
+        {
+            using var whole = new Bitmap(new MemoryStream(File.ReadAllBytes(path)));
+            int w = whole.PixelSize.Width, h = whole.PixelSize.Height;
+            int cw = Math.Min(w, FocusCropSize), ch = Math.Min(h, FocusCropSize * 2 / 3);
+            int x = Math.Clamp((int)Math.Round(px * w - cw / 2.0), 0, w - cw);
+            int y = Math.Clamp((int)Math.Round(py * h - ch / 2.0), 0, h - ch);
+            var crop = new PixelRect(x, y, cw, ch);
+            var part = new WriteableBitmap(new PixelSize(cw, ch), whole.Dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
+            using (var locked = part.Lock())
+                whole.CopyPixels(crop, locked.Address, locked.RowBytes * ch, locked.RowBytes);
+            return (part, crop);
+        }
+        catch (Exception e)
+        {
+            CoreHub.Shared.Send("session", "record", new { line = "Focus check: couldn't show the shot: " + e.Message });
+            return (null, default);
+        }
+    }
+
+    /// Sizes the shown part for 100% or 200% and centres the focus point.
+    private void PlaceFocusCheck()
+    {
+        if (_focusImage.Source == null || _focusCrop.Width == 0) return;
+        var zoom = _focusZoom;
+        _focusImage.Width = _focusCrop.Width * zoom;
+        _focusImage.Height = _focusCrop.Height * zoom;
+        Dispatcher.UIThread.Post(() =>
+        {
+            var fx = (_px * _focusW - _focusCrop.X) * zoom;
+            var fy = (_py * _focusH - _focusCrop.Y) * zoom;
+            _focusScroll.Offset = new Vector(Math.Max(0, fx - _focusScroll.Viewport.Width / 2),
+                                             Math.Max(0, fy - _focusScroll.Viewport.Height / 2));
+            _focusImage.InvalidateVisual();
+        }, DispatcherPriority.Loaded);
     }
 
     private Action? _placeholderButtonAction;
