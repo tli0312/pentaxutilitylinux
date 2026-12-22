@@ -54,6 +54,12 @@ public final class Session: CorePart {
     /// GNOME Files (or another program) holds the camera: the window offers to release it.
     public private(set) var filesHolding: FilesHolding?
     private var releaseAttempts = 0
+    private var busyRetries = 0
+    /// Cameras (by USB product ID) opened since the app started. Switching
+    /// one off and on makes it a new USB device, which GNOME Files may take
+    /// first; the app then takes it back without asking, as the Mac and
+    /// Windows apps simply reconnect.
+    private var usedThisRun: Set<Int> = []
 
     public struct FilesHolding: Encodable {
         /// The gphoto2:// mount, when GNOME Files is the one holding the camera.
@@ -180,6 +186,8 @@ public final class Session: CorePart {
         clock = nil
         if focusCheck.state == "waiting" { focusCheck = FocusCheckState() }
         filesHolding = nil
+        busyRetries = 0
+        releaseAttempts = 0
         mode = .searching
         statusText = "Looking for a Pentax camera on USB…"
     }
@@ -210,6 +218,8 @@ public final class Session: CorePart {
         transport = usb
         filesHolding = nil
         releaseAttempts = 0
+        busyRetries = 0
+        usedThisRun.insert(device.usbProductID)
         let logged = LoggingTransport(usb, log: logLine)
         logged.verbose = settings.values.verboseLogging
         loggingTransport = logged
@@ -347,26 +357,49 @@ public final class Session: CorePart {
     /// Another program claimed the camera. GNOME Files does this to every PTP
     /// camera it sees; the Linux version of Explorer and AutoPlay holding it.
     private func cameraHeld(_ device: PortableDevice) {
+        let holders = GnomeFiles.holders(of: device)
+        if !holders.isEmpty { record("Programs with the camera open: \(holders.joined(separator: ", "))") }
         let mount = GnomeFiles.mount(for: device)
         let programs = GnomeFiles.cameraPrograms()
         mode = .stopped
         if let mount {
             record("GNOME Files has the camera mounted as \(mount)")
-            if settings.values.releaseFromFilesAutomatically && releaseAttempts < 3 {
-                record("Releasing the camera from GNOME Files, as set")
+            let again = usedThisRun.contains(device.usbProductID)
+            if (settings.values.releaseFromFilesAutomatically || again) && releaseAttempts < 3 {
+                record(again ? "Releasing the camera from GNOME Files: it was in use here before it went away"
+                             : "Releasing the camera from GNOME Files, as set")
                 releaseFromFiles(always: nil)
                 return
             }
             statusText = "GNOME Files is using the camera"
             filesHolding = FilesHolding(mount: mount, programs: programs,
                                         message: "GNOME Files opened the camera when it was plugged in, so PentaxUtility can't use it. Release it from Files to connect.")
-        } else {
-            statusText = "Another program is using the camera"
-            let names = programs.filter { $0 != "GNOME Files" }
-            let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
-            filesHolding = FilesHolding(mount: nil, programs: programs,
-                                        message: "The camera is in use by \(who). Quit it, then choose Camera > Reconnect.")
+            publish()
+            return
         }
+        // GNOME Files looks at a camera for a moment when it appears, and
+        // mounts it a moment later, so a busy camera is tried again a few times.
+        if busyRetries < 5 {
+            busyRetries += 1
+            statusText = "Waiting for the camera to be free…"
+            record("Trying the camera again in 2 seconds (\(busyRetries) of 5)")
+            publish()
+            Task { @CoreActor in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard self.engine == nil, self.transport == nil, self.device == device else { return }
+                self.mode = .connecting
+                self.startEngine(on: device)
+                self.publish()
+            }
+            return
+        }
+        statusText = "Another program is using the camera"
+        let names = (holders.map(GnomeFiles.label(forProcess:)) + programs).reduce(into: [String]()) { list, name in
+            if name != "GNOME Files", !list.contains(name) { list.append(name) }
+        }
+        let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
+        filesHolding = FilesHolding(mount: nil, programs: programs,
+                                    message: "The camera is in use by \(who). Quit it, then choose Camera > Reconnect.")
         publish()
     }
 
@@ -606,6 +639,8 @@ public final class Session: CorePart {
 
     public func reconnect() {
         record("Reconnecting")
+        busyRetries = 0
+        releaseAttempts = 0
         problem = nil
         stopInterval()
         let oldTask = engineTask

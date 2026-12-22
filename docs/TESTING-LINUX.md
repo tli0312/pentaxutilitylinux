@@ -83,7 +83,13 @@ eject button beside the camera in Files' sidebar and run it again.
    in: it should connect again (through part 2's bar if Files takes it).
 2. Start Live View, pull the cable while the picture moves, plug it back in.
    Live View should be startable again.
-3. Pull the cable during a download. The folder should hold no half-written
+3. With the app open, switch the camera off and on again (and once more
+   with the cable pulled instead). It should connect again by itself within
+   a few seconds, with no bar and no question: switching a camera on makes
+   it a new USB device that GNOME Files may take first, and the app takes
+   back a camera it was already using. The log then says "Releasing the
+   camera from GNOME Files: it was in use here before it went away".
+4. Pull the cable during a download. The folder should hold no half-written
    file, and the next shot after plugging back in should download.
 
 ## 4. The viewer

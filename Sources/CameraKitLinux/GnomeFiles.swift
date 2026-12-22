@@ -6,23 +6,72 @@
 import Foundation
 
 public enum GnomeFiles {
-    /// The gphoto2:// mount GNOME Files has for a camera, named by gvfs from
-    /// the USB bus and device numbers (gphoto2://usb:001,005/).
+    /// The gphoto2:// mount GNOME Files has for a camera. Older gvfs names
+    /// the mount by USB bus and device (gphoto2://[usb:001,005]/), newer gvfs
+    /// by the camera's name (gphoto2://RICOH_IMAGING_..._PENTAX_KP_.../), so
+    /// both are tried, and a lone camera mount is taken when GNOME Files is
+    /// the program holding the camera.
     public static func mount(for device: PortableDevice) -> String? {
+        let mounts = gphotoMounts()
         let key = String(format: "usb:%03d,%03d", device.bus, device.address)
-        return gphotoMounts().first { $0.contains(key) }
+        let encoded = String(format: "usb%%3A%03d%%2C%03d", device.bus, device.address)
+        if let m = mounts.first(where: { $0.uri.contains(key) || $0.uri.lowercased().contains(encoded.lowercased()) }) {
+            return m.uri
+        }
+        let name = squeezed(device.name)
+        if name.count >= 3, let m = mounts.first(where: { squeezed($0.label).contains(name) || squeezed($0.uri).contains(name) }) {
+            return m.uri
+        }
+        if mounts.count == 1, holders(of: device).contains("gvfsd-gphoto2") { return mounts[0].uri }
+        return nil
     }
 
-    /// Every gphoto2:// mount `gio mount -l` lists.
-    public static func gphotoMounts() -> [String] {
+    /// Letters and digits only, lower case: "PENTAX KP" and "PENTAX_KP" match.
+    private static func squeezed(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
+    /// Every gphoto2:// mount `gio mount -l` lists, with the name Files shows.
+    /// Its lines read "Mount(0): PENTAX KP -> gphoto2://.../".
+    public static func gphotoMounts() -> [(label: String, uri: String)] {
         guard let out = run(["gio", "mount", "-l"]).output else { return [] }
-        var uris: [String] = []
+        var mounts: [(label: String, uri: String)] = []
         for line in out.split(separator: "\n") {
             guard let r = line.range(of: "gphoto2://") else { continue }
             let uri = line[r.lowerBound...].split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
-            if !uri.isEmpty, !uris.contains(uri) { uris.append(uri) }
+            var label = ""
+            if let colon = line.firstIndex(of: ":"), let arrow = line.range(of: "->"), colon < arrow.lowerBound {
+                label = line[line.index(after: colon)..<arrow.lowerBound].trimmingCharacters(in: .whitespaces)
+            }
+            if !uri.isEmpty, !mounts.contains(where: { $0.uri == uri }) { mounts.append((label, uri)) }
         }
-        return uris
+        return mounts
+    }
+
+    /// The programs (by process name) that have the camera's USB device file
+    /// open. Only this user's programs can be seen, which is where GNOME
+    /// Files and other photo apps run.
+    public static func holders(of device: PortableDevice) -> [String] {
+        let target = String(format: "/dev/bus/usb/%03d/%03d", device.bus, device.address)
+        let me = String(ProcessInfo.processInfo.processIdentifier)
+        let fm = FileManager.default
+        var names: [String] = []
+        for pid in (try? fm.contentsOfDirectory(atPath: "/proc")) ?? [] where pid.first?.isNumber == true && pid != me {
+            guard let fds = try? fm.contentsOfDirectory(atPath: "/proc/\(pid)/fd") else { continue }
+            for fd in fds {
+                guard let link = try? fm.destinationOfSymbolicLink(atPath: "/proc/\(pid)/fd/\(fd)"), link == target else { continue }
+                let comm = (try? String(contentsOfFile: "/proc/\(pid)/comm", encoding: .utf8))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? "process \(pid)"
+                if !names.contains(comm) { names.append(comm) }
+                break
+            }
+        }
+        return names
+    }
+
+    /// A friendly name for a program holding the camera.
+    public static func label(forProcess name: String) -> String {
+        known[name] ?? name
     }
 
     /// Unmounts a camera from GNOME Files (`gio mount -u`). Returns an error
@@ -34,12 +83,13 @@ public enum GnomeFiles {
     }
 
     /// Programs running that are known to open cameras, by process name.
+    private static let known: [String: String] = [
+        "gvfsd-gphoto2": "GNOME Files", "gvfs-gphoto2-vo": "GNOME Files", "shotwell": "Shotwell",
+        "rapid-photo-dow": "Rapid Photo Downloader", "darktable": "darktable", "digikam": "digiKam",
+        "entangle": "Entangle", "gphoto2": "gphoto2", "kamerad": "KDE's camera service",
+    ]
+
     public static func cameraPrograms() -> [String] {
-        let known: [String: String] = [
-            "gvfsd-gphoto2": "GNOME Files", "shotwell": "Shotwell", "rapid-photo-dow": "Rapid Photo Downloader",
-            "darktable": "darktable", "digikam": "digiKam", "entangle": "Entangle", "gphoto2": "gphoto2",
-            "kamerad": "KDE's camera service",
-        ]
         var found: [String] = []
         let fm = FileManager.default
         for entry in (try? fm.contentsOfDirectory(atPath: "/proc")) ?? [] where entry.first?.isNumber == true {
