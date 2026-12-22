@@ -1,0 +1,46 @@
+name: PentaxProbe
+
+on:
+  push:
+    paths:
+      - "tools/PentaxProbe/**"
+      - ".github/workflows/pentaxprobe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # GitHub removes its ubuntu-22.04 runner image on 17 April 2027, so the
+    # build runs in an Ubuntu 22.04 container: the program then needs only
+    # glibc 2.35, and runs on 22.04 and later.
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q build-essential cmake pkg-config libusb-1.0-0-dev
+      - name: Configure
+        run: cmake -S tools/PentaxProbe -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Check it runs
+        run: |
+          ./build/PentaxProbe --version
+          ./build/PentaxProbe --udev-rule
+          echo "Newest glibc symbol needed:"
+          objdump -T build/PentaxProbe | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
+      - name: Package
+        run: |
+          mkdir -p out/PentaxProbe
+          cp build/PentaxProbe tools/PentaxProbe/README.md tools/PentaxProbe/70-pentaxutility.rules out/PentaxProbe/
+          cp LICENSE out/PentaxProbe/LICENSE.txt
+          tar -C out -czf PentaxProbe-linux-x64.tar.gz PentaxProbe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PentaxProbe
+          path: PentaxProbe-linux-x64.tar.gz
+          retention-days: 90

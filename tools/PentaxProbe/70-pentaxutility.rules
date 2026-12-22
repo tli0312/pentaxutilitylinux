@@ -1,0 +1,2 @@
+# PentaxUtility: give the person at the desktop access to Pentax and Ricoh cameras.
+SUBSYSTEM=="usb", ATTR{idVendor}=="25fb", TAG+="uaccess"
