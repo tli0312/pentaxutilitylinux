@@ -1,0 +1,4 @@
+# The PentaxUtility for Windows engine files in Sources/. Written by scripts/sync-windows.sh; don't edit.
+repository: https://github.com/tli0312/pentaxutilitywindows
+commit: d9fc1f5f4ba41f652bcde6d08954f919645eb77d
+modules: AppCore ImagingBridge CryptoKitShim PentaxCore pentaxcli ToolKit
