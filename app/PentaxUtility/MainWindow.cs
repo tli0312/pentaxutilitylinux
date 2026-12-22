@@ -278,7 +278,7 @@ public sealed class MainWindow : Window
             Padding = new Thickness(20),
             Child = U.V(8,
                 U.Title("PentaxUtility"),
-                U.Text($"Version {App.Version} for Linux"),
+                U.Text($"Version {App.FullVersion} for Linux"),
                 U.Callout($"Engine {CoreHub.Shared.EngineVersion}"),
                 U.Callout("Tools for Pentax K-1, K-1 Mark II, KP and K-3 Mark III bodies over USB. Free software under the GNU GPL version 3. RAW files are read with LibRaw. Credits and licences are in THIRD-PARTY.md in the app folder."),
                 ok),

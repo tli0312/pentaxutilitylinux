@@ -23,7 +23,10 @@ wrong, send the newest log file and say which step, with the time.
    which apt doesn't mind for a local file.
 3. Start PentaxUtility from the app menu. The window should open with the tool
    list on the left in three groups (Shooting, Camera, Focus and lens). Choose
-   Help > About PentaxUtility: it should say 1.0.2 for Linux and name LibRaw.
+   Help > About PentaxUtility: it should say 1.0.2 for Linux with the
+   build's code, as in "1.0.2 (build 3bfa6aa)", the same seven characters
+   as the build run and the artifact's name, and name LibRaw. The first line
+   of each log file carries the same code.
 4. If it doesn't open, run `pentaxutility` in a terminal and send what it
    prints, with `~/.local/state/PentaxUtility/Logs/startup.txt` and
    `crash.txt` if they're there. `pentaxcli version` checks the engine alone.

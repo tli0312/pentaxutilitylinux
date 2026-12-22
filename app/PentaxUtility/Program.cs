@@ -62,7 +62,7 @@ public static class Program
         try
         {
             Directory.CreateDirectory(LogFolder);
-            File.AppendAllText(Path.Combine(LogFolder, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} PentaxUtility {App.Version}\n{text}\n\n");
+            File.AppendAllText(Path.Combine(LogFolder, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} PentaxUtility {App.FullVersion}\n{text}\n\n");
         }
         catch { }
     }

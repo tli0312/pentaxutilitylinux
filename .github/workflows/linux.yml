@@ -137,7 +137,7 @@ jobs:
           DOTNET_NOLOGO: "1"
         run: |
           dotnet --info | head -20
-          dotnet publish app/PentaxUtility/PentaxUtility.csproj -c Release -o out/app -p:DebugType=none
+          dotnet publish app/PentaxUtility/PentaxUtility.csproj -c Release -o out/app -p:DebugType=none -p:SourceRevisionId="$(echo "$GITHUB_SHA" | cut -c1-7)"
           cp -a out/native/. out/app/
           ls -la out/app | head -20
           du -sh out/app
