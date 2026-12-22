@@ -1,6 +1,6 @@
 // Sensor Dust Check, ported from the Mac's Tools/DustCheck/DustCheckModel.swift.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 import ImageKit
 import PTPKit

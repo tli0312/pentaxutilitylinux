@@ -1,0 +1,131 @@
+name: Linux build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - "tools/PentaxProbe/**"
+      - ".github/workflows/pentaxprobe.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Engine, tests and app
+    # GitHub removes its ubuntu-22.04 runner image on 17 April 2027, so the
+    # build runs in an Ubuntu 22.04 container with Swift: the app then needs
+    # only glibc 2.35, and runs on Ubuntu 22.04 and later.
+    runs-on: ubuntu-24.04
+    container: swift:6.2-jammy
+    timeout-minutes: 90
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            git python3 python3-pip patchelf libusb-1.0-0-dev pkg-config file \
+            dotnet-sdk-8.0 xvfb xauth libx11-6 libice6 libsm6 libfontconfig1 \
+            dpkg-dev fakeroot
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Give files their commit times
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 scripts/restore-mtimes.py
+      - name: Swift version
+        run: swift --version
+      # LibRaw's C++ takes most of a clean build, so the build folder is kept
+      # between runs, even when a later step fails.
+      - name: Restore build folder
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .build
+          key: swiftpm-linux-${{ hashFiles('Package.swift', 'upstream/ThirdParty/**') }}-${{ github.sha }}
+          restore-keys: |
+            swiftpm-linux-${{ hashFiles('Package.swift', 'upstream/ThirdParty/**') }}-
+            swiftpm-linux-
+      - name: Build LibRaw and the picture bridge
+        timeout-minutes: 30
+        run: |
+          swift build -c release --target LibRawBridge
+          swift build -c release --target ImagingBridge
+      - name: Build PTPKit and ImageKit (the Mac code)
+        timeout-minutes: 20
+        run: |
+          swift build -c release --target PTPKit
+          swift build -c release --target ImageKit
+      - name: Build ToolKit
+        timeout-minutes: 15
+        run: swift build -c release --target ToolKit
+      - name: Build the camera connection
+        timeout-minutes: 15
+        run: |
+          swift build -c release --target USBBridge
+          swift build -c release --target CameraKitLinux
+      - name: Build AppCore
+        timeout-minutes: 25
+        run: swift build -c release --target AppCore
+      - name: Save build folder
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build
+          key: swiftpm-linux-${{ hashFiles('Package.swift', 'upstream/ThirdParty/**') }}-${{ github.sha }}
+      - name: Build libPentaxCore.so, pentaxcli and the tests
+        timeout-minutes: 25
+        run: swift build -c release
+      - name: Run the Mac app's tests
+        run: swift run -c release RunTests
+
+      - name: Collect native files
+        run: scripts/collect-native.sh out/native
+      - name: Check RAW dark frames aren't brightened
+        run: |
+          # Hot Pixel Check on a made-up DNG dark frame (ISO 1600 noise and 40
+          # hot pixels) and an even grey frame. On the Mac a dark frame stays
+          # dark; LibRaw's auto-bright used to stretch it until it looked lit.
+          python3 scripts/make-test-dng.py dark /tmp/dark.dng
+          python3 scripts/make-test-dng.py grey /tmp/grey.dng
+          echo "-- dark frame --"
+          out/native/pentaxcli hotpixels /tmp/dark.dng | tee /tmp/dark.txt
+          echo "-- grey frame --"
+          out/native/pentaxcli hotpixels /tmp/grey.dng
+          grep -q 'Looks lit: no' /tmp/dark.txt || { echo "the dark frame was judged lit"; exit 1; }
+          mean=$(sed -n 's/Background mean: \([0-9.]*\).*/\1/p' /tmp/dark.txt)
+          # Fixed exposure gives about 12 here; auto-bright gave about 60.
+          python3 -c "import sys; m=float('$mean'); sys.exit(0 if m <= 20 else 1)" || { echo "background $mean: brightened"; exit 1; }
+      - name: Check RAW files open from a folder with non-English characters
+        run: |
+          folder="/tmp/Test – K1 ü 写真"
+          mkdir -p "$folder"
+          cp /tmp/dark.dng "$folder/dark.dng"
+          out/native/pentaxcli rawinfo "$folder/dark.dng"
+          out/native/pentaxcli hotpixels "$folder/dark.dng"
+      - name: Check 16-bit TIFF output
+        run: |
+          python3 -m pip install --quiet tifffile imagecodecs numpy
+          out/native/pentaxcli tifftest /tmp/test16.tif
+          python3 scripts/check-tiff.py /tmp/test16.tif
+      - name: Check the engine needs nothing from the Swift toolchain
+        run: |
+          mkdir -p /tmp/noswift && cp -a out/native /tmp/noswift/
+          mv /usr/lib/swift /usr/lib/swift.hidden
+          /tmp/noswift/native/pentaxcli version
+          /tmp/noswift/native/pentaxcli list || true
+          mv /usr/lib/swift.hidden /usr/lib/swift
+          echo "Newest glibc symbol needed:"
+          for f in out/native/*.so* out/native/pentaxcli; do objdump -T "$f" | grep -o 'GLIBC_[0-9.]*'; done | sort -uV | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-linux-${{ github.sha }}
+          path: out/native

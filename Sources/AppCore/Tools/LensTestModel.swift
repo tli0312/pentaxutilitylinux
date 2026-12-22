@@ -467,12 +467,12 @@ public final class LensTestModel: CorePart, SideShotReceiver {
         }
 
         guard let image = PhotoPixels.image(url, rendering: .linear) else {
-            return failed("Windows couldn't open it as a photo.")
+            return failed("it couldn't be opened as a photo.")
         }
         // Render the picture once; reading nine places from the RAW file
         // directly would decode it nine times.
         guard let whole = PhotoPixels.renderWhole(image) else {
-            return failed("Windows couldn't render its pixels.")
+            return failed("its pixels couldn't be read.")
         }
         let frame = CGRect(x: 0, y: 0, width: CGFloat(whole.width), height: CGFloat(whole.height))
         let longEdge = max(whole.width, whole.height)

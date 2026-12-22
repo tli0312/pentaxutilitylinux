@@ -1,11 +1,11 @@
 // A small stand-in for UserDefaults, kept as JSON in the app's settings
 // folder, so the tool models keep the Mac's keys and code as they are.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 
 public final class Defaults: @unchecked Sendable {
-    public static let standard = Defaults(file: AppFolders.support.appendingPathComponent("defaults.json"))
+    public static let standard = Defaults(file: AppFolders.config.appendingPathComponent("defaults.json"))
 
     private let file: URL
     private let lock = NSLock()

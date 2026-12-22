@@ -4,7 +4,7 @@
 // zooms and goes full screen; this side says which file to show and makes a
 // picture it can draw for RAW files.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 import ImageKit
 import ImagingBridge
@@ -228,7 +228,7 @@ public final class ViewerModel: CorePart {
             return
         }
         image = nil
-        loadError = "Can't open \(url.lastPathComponent).\nWindows couldn't decode this file."
+        loadError = "Can't open \(url.lastPathComponent).\nThis file couldn't be decoded."
         publish()
     }
 

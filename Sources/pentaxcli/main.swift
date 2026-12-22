@@ -1,12 +1,12 @@
-// pentaxcli: a small command-line tool on the Windows engine, for checking a
+// pentaxcli: a small command-line tool on the engine, for checking a
 // camera without the app.
 //
-//   pentaxcli list          portable devices Windows sees
-//   pentaxcli usb           Ricoh USB devices and their drivers
+//   pentaxcli list          cameras and Ricoh devices on USB
+//   pentaxcli usb           Ricoh USB devices, their kernel drivers and access
 //   pentaxcli info          opens the first Pentax and reads its details,
 //                           vendor mode and shooting conditions
 //   pentaxcli version       the engine and LibRaw versions (the build checks
-//                           with it that the bundled DLLs load)
+//                           with it that the bundled libraries load)
 //   pentaxcli hotpixels F   measures dark frame F as Hot Pixel Check does:
 //                           background level, whether it looks lit, count
 //   pentaxcli rawinfo F     opens RAW file F as Pixel Shift does and prints
@@ -19,7 +19,7 @@
 
 import Foundation
 import PTPKit
-import CameraKitWin
+import CameraKitLinux
 import AppCore
 import ToolKit
 import ImageKit
@@ -30,25 +30,30 @@ func line(_ s: String) { print(s); fflush(stdout) }
 
 func list() throws {
     let devices = try PortableDevices.list()
-    if devices.isEmpty { line("No portable devices found."); return }
+    if devices.isEmpty { line("No cameras or Ricoh devices found on USB."); return }
     for d in devices { line((d.isPentax ? "* " : "  ") + d.logDescription) }
 }
 
 func info() async throws {
-    guard let device = try PortableDevices.list().first(where: { $0.isPentax }) else {
+    guard let device = try PortableDevices.list().first(where: { $0.isPentax && $0.isCamera }) else {
         line("No Pentax or Ricoh camera found. Is it on, in PTP mode, and plugged in?")
         return
     }
     line("Opening " + device.logDescription)
-    let transport = try WPDTransport(path: device.path)
+    let transport: USBTransport
+    do {
+        transport = try USBTransport(device: device)
+    } catch USBOpenError.busy(let detail) {
+        line("The camera is held by another program (\(detail)).")
+        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted: run  gio mount -u \(mount)  and try again.") }
+        return
+    }
     defer { transport.close() }
     let camera = PentaxCamera(transport: transport)
     let di = try DeviceInfo(try await camera.deviceInfoBytes())
     line("Model: \(di.manufacturer) \(di.model), firmware \(di.deviceVersion)")
     line("Vendor extension: \(String(format: "0x%08X", di.vendorExtensionID)) v\(di.vendorExtensionVersion)")
     line("Operations: \(di.operations.count), of which vendor: \(di.operations.filter { $0 >= 0x9000 }.count)")
-    let vendor = transport.vendorOperations
-    line("Vendor operations the driver will pass: \(vendor.count)")
     guard let model = PentaxModel.identify(deviceModel: di.model, usbProductID: device.usbProductID) else {
         line("This body is not in the app's list of USB bodies.")
         return

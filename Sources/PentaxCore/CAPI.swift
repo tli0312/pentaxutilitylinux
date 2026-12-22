@@ -1,4 +1,4 @@
-// PentaxCore.dll: the C functions the WinUI app calls (with P/Invoke).
+// libPentaxCore.so (PentaxCore.dll on Windows): the C functions the app calls (with P/Invoke).
 //
 //   pu_set_callback(callback)  events come back as UTF-8 JSON on any thread
 //   pu_command(json)           a command for the session or a tool

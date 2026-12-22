@@ -4,7 +4,7 @@
 // sends commands at a time. The window and viewer parts of the Mac class
 // live in the WinUI app; this side publishes state as JSON.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 import ImageKit
 import PTPKit
@@ -51,6 +51,16 @@ public final class Session: CorePart {
     public private(set) var captureState: CaptureState = .idle
     public private(set) var recentPhotos: [LoggedPhoto] = []
     public private(set) var problem: String?
+    /// GNOME Files (or another program) holds the camera: the window offers to release it.
+    public private(set) var filesHolding: FilesHolding?
+    private var releaseAttempts = 0
+
+    public struct FilesHolding: Encodable {
+        /// The gphoto2:// mount, when GNOME Files is the one holding the camera.
+        public let mount: String?
+        public let programs: [String]
+        public let message: String
+    }
     public private(set) var stuckPhoto = false
     public private(set) var liveViewActive = false
     public private(set) var cameraInfo: CameraInfoReport?
@@ -74,7 +84,7 @@ public final class Session: CorePart {
 
     private var watcher: CameraWatcher?
     private var device: PortableDevice?
-    private var transport: WPDTransport?
+    private var transport: USBTransport?
     private var engine: TetherEngine?
     private var loggingTransport: LoggingTransport?
     private var engineTask: Task<Void, Never>?
@@ -104,10 +114,9 @@ public final class Session: CorePart {
     }
 
     nonisolated func makeLogClosure() -> @Sendable (String) -> Void {
-        // The shared engine's lines were written for the Mac; on Windows the
-        // computer is a PC.
+        // The shared engine's lines were written for the Mac.
         { line in
-            let text = line.replacingOccurrences(of: " from the Mac", with: " from the PC")
+            let text = line.replacingOccurrences(of: " from the Mac", with: " from the computer")
             Task { @CoreActor in Session.shared.record(text) }
         }
     }
@@ -145,7 +154,7 @@ public final class Session: CorePart {
             record(note)
         case .failed(let message):
             record("Couldn't list cameras: \(message)")
-            statusText = "Windows Portable Devices isn't answering"
+            statusText = "USB isn't answering"
         }
         publish()
     }
@@ -170,6 +179,7 @@ public final class Session: CorePart {
         settingClock = false
         clock = nil
         if focusCheck.state == "waiting" { focusCheck = FocusCheckState() }
+        filesHolding = nil
         mode = .searching
         statusText = "Looking for a Pentax camera on USB…"
     }
@@ -178,21 +188,29 @@ public final class Session: CorePart {
         engineTask?.cancel()
         transport?.close()
         let logLine = makeLogClosure()
-        let wpd: WPDTransport
+        let usb: USBTransport
         do {
-            wpd = try WPDTransport(path: device.path)
+            usb = try USBTransport(device: device)
+        } catch USBOpenError.busy(let detail) {
+            record("The camera is held by another program: \(detail)")
+            cameraHeld(device)
+            return
+        } catch USBOpenError.noAccess(let detail) {
+            mode = .stopped
+            statusText = "No permission to use the camera"
+            record("No access to the camera: \(detail)")
+            showProblem("This user isn't allowed to open the camera yet. Install PentaxUtility's .deb, or add its udev rule (see the README), then unplug the camera and plug it in again.")
+            return
         } catch {
             mode = .stopped
             statusText = "Couldn't open the camera"
-            showProblem("Couldn't open the camera: \(error). Quit IMAGE Transmitter, Photos and other photo apps, then choose Camera > Reconnect.")
+            showProblem("Couldn't open the camera: \(error). Quit Shotwell, darktable and other photo apps, then choose Camera > Reconnect.")
             return
         }
-        transport = wpd
-        let vendorOps = wpd.vendorOperations
-        if !vendorOps.isEmpty {
-            record("Vendor operations Windows lists for the camera: " + vendorOps.map { String(format: "0x%04X", $0) }.joined(separator: " "))
-        }
-        let logged = LoggingTransport(wpd, log: logLine)
+        transport = usb
+        filesHolding = nil
+        releaseAttempts = 0
+        let logged = LoggingTransport(usb, log: logLine)
         logged.verbose = settings.values.verboseLogging
         loggingTransport = logged
         generation += 1
@@ -232,7 +250,7 @@ public final class Session: CorePart {
             connectListeners.forEach { $0(summary) }
             if settings.values.setClockOnConnect, let engine {
                 settingClock = true
-                record("Setting the camera clock to the PC's time, as set in Camera Info")
+                record("Setting the camera clock to the computer's time, as set in Camera Info")
                 Task { await engine.enqueue(.setClock) }
             }
             mode = summary.vendorMode ? .tethered : .basic
@@ -279,7 +297,7 @@ public final class Session: CorePart {
             if settingClock {
                 settingClock = false
                 if reading.justSet {
-                    record("Camera clock set to the PC's time" + (reading.offset.map { String(format: " (now %+.0f s)", $0) } ?? ""))
+                    record("Camera clock set to the computer's time" + (reading.offset.map { String(format: " (now %+.0f s)", $0) } ?? ""))
                 } else if let problem = reading.problem {
                     showProblem(problem)
                 }
@@ -324,6 +342,61 @@ public final class Session: CorePart {
     private func addPhoto(name: String, detail: String, url: URL?) {
         recentPhotos.insert(LoggedPhoto(name: name, detail: detail, path: url?.path), at: 0)
         if recentPhotos.count > 30 { recentPhotos.removeLast(recentPhotos.count - 30) }
+    }
+
+    /// Another program claimed the camera. GNOME Files does this to every PTP
+    /// camera it sees; the Linux version of Explorer and AutoPlay holding it.
+    private func cameraHeld(_ device: PortableDevice) {
+        let mount = GnomeFiles.mount(for: device)
+        let programs = GnomeFiles.cameraPrograms()
+        mode = .stopped
+        if let mount {
+            record("GNOME Files has the camera mounted as \(mount)")
+            if settings.values.releaseFromFilesAutomatically && releaseAttempts < 3 {
+                record("Releasing the camera from GNOME Files, as set")
+                releaseFromFiles(always: nil)
+                return
+            }
+            statusText = "GNOME Files is using the camera"
+            filesHolding = FilesHolding(mount: mount, programs: programs,
+                                        message: "GNOME Files opened the camera when it was plugged in, so PentaxUtility can't use it. Release it from Files to connect.")
+        } else {
+            statusText = "Another program is using the camera"
+            let names = programs.filter { $0 != "GNOME Files" }
+            let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
+            filesHolding = FilesHolding(mount: nil, programs: programs,
+                                        message: "The camera is in use by \(who). Quit it, then choose Camera > Reconnect.")
+        }
+        publish()
+    }
+
+    /// Unmounts the camera from GNOME Files, the same as Files' eject button,
+    /// then connects. `always` sets whether to do it by itself from now on.
+    public func releaseFromFiles(always: Bool?) {
+        if let always { settings.update { $0.releaseFromFilesAutomatically = always } }
+        guard let mount = filesHolding?.mount ?? device.flatMap(GnomeFiles.mount(for:)) else {
+            reconnect()
+            return
+        }
+        releaseAttempts += 1
+        statusText = "Releasing the camera from GNOME Files…"
+        publish()
+        Task.detached {
+            let failure = GnomeFiles.unmount(mount)
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            await Session.shared.released(mount: mount, failure: failure)
+        }
+    }
+
+    private func released(mount: String, failure: String?) {
+        if let failure {
+            record("Couldn't release the camera from GNOME Files: \(failure)")
+            showProblem("GNOME Files didn't let go of the camera. Press the eject button next to the camera in Files, then choose Camera > Reconnect.")
+            return
+        }
+        record("Released the camera from GNOME Files (\(mount))")
+        filesHolding = nil
+        reconnect()
     }
 
     public func showProblem(_ message: String) {
@@ -511,7 +584,7 @@ public final class Session: CorePart {
     public func setClock() {
         guard let engine, !settingClock else { return }
         settingClock = true
-        record("Setting the camera clock to the PC's time")
+        record("Setting the camera clock to the computer's time")
         Task { await engine.enqueue(.setClock) }
         publish()
     }
@@ -524,7 +597,7 @@ public final class Session: CorePart {
             return
         }
         var environment = SystemInfo.summary
-        if let device { environment += "\nWindows portable device: \(device.logDescription)" }
+        if let device { environment += "\nUSB device: \(device.logDescription)" }
         environment += "\n" + PortableDevices.usbReport()
         statusText = "Running camera check…"
         Task { await engine.enqueue(.diagnostics(environment: environment)) }
@@ -650,6 +723,7 @@ public final class Session: CorePart {
         case "startInterval": startInterval()
         case "stopInterval": stopInterval(); publish()
         case "dismissProblem": dismissProblem()
+        case "releaseFromFiles": releaseFromFiles(always: args.bool("always"))
         case "settings":
             let oldFolder = settings.values.folderPath
             settings.apply(args)
@@ -802,6 +876,7 @@ struct SessionState: Encodable {
     let capture: Capture
     let recentPhotos: [Session.LoggedPhoto]
     let problem: String?
+    let filesHolding: Session.FilesHolding?
     let stuckPhoto: Bool
     let liveViewActive: Bool
     let focusCheck: Session.FocusCheckState
@@ -843,6 +918,7 @@ struct SessionState: Encodable {
         }
         recentPhotos = s.recentPhotos
         problem = s.problem
+        filesHolding = s.filesHolding
         stuckPhoto = s.stuckPhoto
         liveViewActive = s.liveViewActive
         focusCheck = s.focusCheck

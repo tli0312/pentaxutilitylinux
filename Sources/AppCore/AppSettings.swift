@@ -2,7 +2,7 @@
 // in %APPDATA%\PentaxUtility\settings.json. The keys and defaults match the
 // Mac app's.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 
 public struct SettingsValues: Codable, Sendable, Equatable {
@@ -28,8 +28,10 @@ public struct SettingsValues: Codable, Sendable, Equatable {
     public var viewerPreferRaw = false
     public var viewerShowInfo = true
     public var viewerKeepAwake = true
-    /// Focus Stacking's stacking app, as a path to its .exe.
+    /// Focus Stacking's stacking app: a program, an AppImage or an app's .desktop file.
     public var stackingAppPath: String?
+    /// Release the camera from GNOME Files by itself when Files holds it.
+    public var releaseFromFilesAutomatically = false
 
     public init(folderPath: String) { self.folderPath = folderPath }
 
@@ -56,6 +58,7 @@ public struct SettingsValues: Codable, Sendable, Equatable {
         viewerShowInfo = value(.viewerShowInfo, fallback.viewerShowInfo)
         viewerKeepAwake = value(.viewerKeepAwake, fallback.viewerKeepAwake)
         stackingAppPath = try? c.decodeIfPresent(String.self, forKey: .stackingAppPath)
+        releaseFromFilesAutomatically = value(.releaseFromFilesAutomatically, fallback.releaseFromFilesAutomatically)
     }
 }
 
@@ -64,7 +67,7 @@ public final class AppSettings {
     public private(set) var values: SettingsValues
     private let file: URL
 
-    public init(file: URL = AppFolders.support.appendingPathComponent("settings.json")) {
+    public init(file: URL = AppFolders.config.appendingPathComponent("settings.json")) {
         self.file = file
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(SettingsValues.self, from: data) {
             values = saved
@@ -101,6 +104,7 @@ public final class AppSettings {
             if let b = args.bool("viewerShowInfo") { v.viewerShowInfo = b }
             if let b = args.bool("viewerKeepAwake") { v.viewerKeepAwake = b }
             if let s = args.string("stackingAppPath") { v.stackingAppPath = s.isEmpty ? nil : s }
+            if let b = args.bool("releaseFromFilesAutomatically") { v.releaseFromFilesAutomatically = b }
         }
     }
 
@@ -111,9 +115,9 @@ public final class AppSettings {
         if let data = try? encoder.encode(values) { try? data.write(to: file, options: .atomic) }
     }
 
-    /// Pictures\Temp in the user's folder, as on the Mac (~/Pictures/Temp).
+    /// ~/Pictures/Temp, as on the Mac.
     nonisolated public static func defaultFolder() -> String {
-        let home = ProcessInfo.processInfo.environment["USERPROFILE"] ?? NSHomeDirectory()
+        let home = NSHomeDirectory()
         return URL(fileURLWithPath: home, isDirectory: true)
             .appendingPathComponent("Pictures", isDirectory: true)
             .appendingPathComponent("Temp", isDirectory: true).path

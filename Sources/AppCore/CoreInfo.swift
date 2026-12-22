@@ -1,4 +1,4 @@
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 
 public enum CoreInfo {

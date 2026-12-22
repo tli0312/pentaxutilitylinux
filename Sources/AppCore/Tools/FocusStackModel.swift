@@ -402,8 +402,14 @@ extension FocusStackModel {
         let list = raw ? rawFiles : jpegFiles
         guard let app = stackApp, !list.isEmpty else { return }
         let process = Process()
-        process.executableURL = app
-        process.arguments = list.map { $0.path }
+        if app.pathExtension == "desktop" {
+            // An installed app chosen by its .desktop file: GLib starts it as the desktop would.
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["gio", "launch", app.path] + list.map { $0.path }
+        } else {
+            process.executableURL = app
+            process.arguments = list.map { $0.path }
+        }
         do {
             try process.run()
         } catch {

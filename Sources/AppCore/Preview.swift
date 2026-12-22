@@ -2,7 +2,7 @@
 // anything it can't open itself (a RAW file, a picture worked out here) is
 // written as a JPEG or PNG and sent as a path or as base64.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 import ImageKit
 import ImagingBridge

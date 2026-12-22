@@ -1,6 +1,6 @@
 // Camera Health Log, ported from the Mac's Tools/HealthLog/HealthLogModel.swift.
 
-import CameraKitWin
+import CameraKitLinux
 import Foundation
 import ImageKit
 import PTPKit
