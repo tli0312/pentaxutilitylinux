@@ -136,6 +136,8 @@ public sealed class MainWindow : Window
                 if (item.Tag is Tool x && x == named) _list.SelectedItem = item;
             Choose(named);
         }
+        // `--viewer` opens the viewer too.
+        if (args.Contains("--viewer")) ViewerWindow.Open();
         // `--scroll <points>` scrolls the tool down after a few seconds.
         var sc = Array.IndexOf(args, "--scroll");
         if (sc >= 0 && sc + 1 < args.Length && double.TryParse(args[sc + 1], out var offset))

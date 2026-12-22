@@ -59,7 +59,7 @@ Version: $version
 Architecture: $arch
 Maintainer: PentaxUtility <noreply@github.com>
 Installed-Size: $size
-Depends: libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g, libusb-1.0-0, libx11-6, libice6, libsm6, libxi6, libxrandr2, libxcursor1, libfontconfig1
+Depends: libc6 (>= 2.35), libstdc++6, libgcc-s1, zlib1g, libusb-1.0-0, libx11-6, libice6, libsm6, libxi6, libxrandr2, libxcursor1, libfontconfig1, fonts-dejavu-core
 Recommends: gnome-session-bin | systemd
 Section: graphics
 Priority: optional

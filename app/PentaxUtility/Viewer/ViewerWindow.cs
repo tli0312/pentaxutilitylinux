@@ -268,7 +268,7 @@ internal sealed class ViewerWin : Window
         _state = s;
         _pinInfo = s.Bool("pinInfo");
         var keepAwake = s.Bool("keepDisplayAwake");
-        if (keepAwake != _keepAwake) { _keepAwake = keepAwake; if (_shownBefore && IsVisible) { _awakeSet = !_awakeSet || _awakeSet; SetAwake(false); SetAwake(true); } }
+        if (keepAwake != _keepAwake) { _keepAwake = keepAwake; if (_shownBefore) SetAwake(true); }
 
         var image = s.Get("image");
         if (image is JsonElement img && img.ValueKind == JsonValueKind.Object) ShowImage(img);
