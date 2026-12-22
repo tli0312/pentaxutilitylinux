@@ -1,0 +1,23 @@
+# Swift
+.build/
+.swiftpm/
+Package.resolved.bak
+
+# .NET
+bin/
+obj/
+*.user
+
+# Build output
+build/
+dist/
+out/
+
+# PentaxProbe runs
+PentaxProbe-*/
+
+# OS and editors
+.DS_Store
+*~
+.vscode/
+.idea/
