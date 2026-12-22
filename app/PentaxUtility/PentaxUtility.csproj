@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PentaxUtility for Linux: the Avalonia app. The camera work, the
+       measuring and the photo processing are in libPentaxCore.so, the Swift
+       engine shared with the Mac and Windows apps (see docs/BRIDGE.md). The
+       screens are the Windows app's C# code, built in code with no XAML
+       files, on Avalonia instead of WinUI 3. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>PentaxUtility</RootNamespace>
+    <AssemblyName>PentaxUtility</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- No dependence on the system's ICU: the app's text is English and its
+         numbers are formatted the same everywhere. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>1.0.2</Version>
+    <FileVersion>1.0.2.0</FileVersion>
+    <Product>PentaxUtility</Product>
+    <Copyright>GPLv3</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- libPentaxCore.so, pentaxcli and the Swift runtime, copied in by
+         scripts/collect-native.sh. -->
+    <None Include="native/*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="Assets/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

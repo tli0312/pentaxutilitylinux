@@ -343,7 +343,7 @@ public final class ViewerModel: CorePart {
 }
 
 /// Makes something the window can draw for each photo. JPEG, PNG and TIFF
-/// files are drawn as they are (Windows decodes them), turned by their EXIF
+/// files are drawn as they are (the window decodes them), turned by their EXIF
 /// orientation. A RAW file shows its embedded camera preview when that is big
 /// enough, and LibRaw's full development at 100%.
 enum ViewerImages {

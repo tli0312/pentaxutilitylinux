@@ -1,0 +1,504 @@
+diff --git a/Sources/AppCore/AppSettings.swift b/Sources/AppCore/AppSettings.swift
+index 78c7460..c1510bd 100644
+--- a/Sources/AppCore/AppSettings.swift
++++ b/Sources/AppCore/AppSettings.swift
+@@ -2,7 +2,7 @@
+ // in %APPDATA%\PentaxUtility\settings.json. The keys and defaults match the
+ // Mac app's.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ 
+ public struct SettingsValues: Codable, Sendable, Equatable {
+@@ -28,8 +28,10 @@ public struct SettingsValues: Codable, Sendable, Equatable {
+     public var viewerPreferRaw = false
+     public var viewerShowInfo = true
+     public var viewerKeepAwake = true
+-    /// Focus Stacking's stacking app, as a path to its .exe.
++    /// Focus Stacking's stacking app: a program, an AppImage or an app's .desktop file.
+     public var stackingAppPath: String?
++    /// Release the camera from GNOME Files by itself when Files holds it.
++    public var releaseFromFilesAutomatically = false
+ 
+     public init(folderPath: String) { self.folderPath = folderPath }
+ 
+@@ -56,6 +58,7 @@ public struct SettingsValues: Codable, Sendable, Equatable {
+         viewerShowInfo = value(.viewerShowInfo, fallback.viewerShowInfo)
+         viewerKeepAwake = value(.viewerKeepAwake, fallback.viewerKeepAwake)
+         stackingAppPath = try? c.decodeIfPresent(String.self, forKey: .stackingAppPath)
++        releaseFromFilesAutomatically = value(.releaseFromFilesAutomatically, fallback.releaseFromFilesAutomatically)
+     }
+ }
+ 
+@@ -64,7 +67,7 @@ public final class AppSettings {
+     public private(set) var values: SettingsValues
+     private let file: URL
+ 
+-    public init(file: URL = AppFolders.support.appendingPathComponent("settings.json")) {
++    public init(file: URL = AppFolders.config.appendingPathComponent("settings.json")) {
+         self.file = file
+         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(SettingsValues.self, from: data) {
+             values = saved
+@@ -101,6 +104,7 @@ public final class AppSettings {
+             if let b = args.bool("viewerShowInfo") { v.viewerShowInfo = b }
+             if let b = args.bool("viewerKeepAwake") { v.viewerKeepAwake = b }
+             if let s = args.string("stackingAppPath") { v.stackingAppPath = s.isEmpty ? nil : s }
++            if let b = args.bool("releaseFromFilesAutomatically") { v.releaseFromFilesAutomatically = b }
+         }
+     }
+ 
+@@ -111,9 +115,9 @@ public final class AppSettings {
+         if let data = try? encoder.encode(values) { try? data.write(to: file, options: .atomic) }
+     }
+ 
+-    /// Pictures\Temp in the user's folder, as on the Mac (~/Pictures/Temp).
++    /// ~/Pictures/Temp, as on the Mac.
+     nonisolated public static func defaultFolder() -> String {
+-        let home = ProcessInfo.processInfo.environment["USERPROFILE"] ?? NSHomeDirectory()
++        let home = NSHomeDirectory()
+         return URL(fileURLWithPath: home, isDirectory: true)
+             .appendingPathComponent("Pictures", isDirectory: true)
+             .appendingPathComponent("Temp", isDirectory: true).path
+diff --git a/Sources/AppCore/CoreInfo.swift b/Sources/AppCore/CoreInfo.swift
+index f25a5a7..0112bf8 100644
+--- a/Sources/AppCore/CoreInfo.swift
++++ b/Sources/AppCore/CoreInfo.swift
+@@ -1,4 +1,4 @@
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ 
+ public enum CoreInfo {
+diff --git a/Sources/AppCore/Defaults.swift b/Sources/AppCore/Defaults.swift
+index ce14568..e8e90d0 100644
+--- a/Sources/AppCore/Defaults.swift
++++ b/Sources/AppCore/Defaults.swift
+@@ -1,11 +1,11 @@
+ // A small stand-in for UserDefaults, kept as JSON in the app's settings
+ // folder, so the tool models keep the Mac's keys and code as they are.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ 
+ public final class Defaults: @unchecked Sendable {
+-    public static let standard = Defaults(file: AppFolders.support.appendingPathComponent("defaults.json"))
++    public static let standard = Defaults(file: AppFolders.config.appendingPathComponent("defaults.json"))
+ 
+     private let file: URL
+     private let lock = NSLock()
+diff --git a/Sources/AppCore/Preview.swift b/Sources/AppCore/Preview.swift
+index 5e9a2d0..3816ab3 100644
+--- a/Sources/AppCore/Preview.swift
++++ b/Sources/AppCore/Preview.swift
+@@ -2,7 +2,7 @@
+ // anything it can't open itself (a RAW file, a picture worked out here) is
+ // written as a JPEG or PNG and sent as a path or as base64.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ import ImageKit
+ import ImagingBridge
+diff --git a/Sources/AppCore/Session.swift b/Sources/AppCore/Session.swift
+index 4150b39..405b6b8 100644
+--- a/Sources/AppCore/Session.swift
++++ b/Sources/AppCore/Session.swift
+@@ -4,7 +4,7 @@
+ // sends commands at a time. The window and viewer parts of the Mac class
+ // live in the WinUI app; this side publishes state as JSON.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ import ImageKit
+ import PTPKit
+@@ -51,6 +51,16 @@ public final class Session: CorePart {
+     public private(set) var captureState: CaptureState = .idle
+     public private(set) var recentPhotos: [LoggedPhoto] = []
+     public private(set) var problem: String?
++    /// GNOME Files (or another program) holds the camera: the window offers to release it.
++    public private(set) var filesHolding: FilesHolding?
++    private var releaseAttempts = 0
++
++    public struct FilesHolding: Encodable {
++        /// The gphoto2:// mount, when GNOME Files is the one holding the camera.
++        public let mount: String?
++        public let programs: [String]
++        public let message: String
++    }
+     public private(set) var stuckPhoto = false
+     public private(set) var liveViewActive = false
+     public private(set) var cameraInfo: CameraInfoReport?
+@@ -74,7 +84,7 @@ public final class Session: CorePart {
+ 
+     private var watcher: CameraWatcher?
+     private var device: PortableDevice?
+-    private var transport: WPDTransport?
++    private var transport: USBTransport?
+     private var engine: TetherEngine?
+     private var loggingTransport: LoggingTransport?
+     private var engineTask: Task<Void, Never>?
+@@ -104,10 +114,9 @@ public final class Session: CorePart {
+     }
+ 
+     nonisolated func makeLogClosure() -> @Sendable (String) -> Void {
+-        // The shared engine's lines were written for the Mac; on Windows the
+-        // computer is a PC.
++        // The shared engine's lines were written for the Mac.
+         { line in
+-            let text = line.replacingOccurrences(of: " from the Mac", with: " from the PC")
++            let text = line.replacingOccurrences(of: " from the Mac", with: " from the computer")
+             Task { @CoreActor in Session.shared.record(text) }
+         }
+     }
+@@ -145,7 +154,7 @@ public final class Session: CorePart {
+             record(note)
+         case .failed(let message):
+             record("Couldn't list cameras: \(message)")
+-            statusText = "Windows Portable Devices isn't answering"
++            statusText = "USB isn't answering"
+         }
+         publish()
+     }
+@@ -170,6 +179,7 @@ public final class Session: CorePart {
+         settingClock = false
+         clock = nil
+         if focusCheck.state == "waiting" { focusCheck = FocusCheckState() }
++        filesHolding = nil
+         mode = .searching
+         statusText = "Looking for a Pentax camera on USB…"
+     }
+@@ -178,21 +188,29 @@ public final class Session: CorePart {
+         engineTask?.cancel()
+         transport?.close()
+         let logLine = makeLogClosure()
+-        let wpd: WPDTransport
++        let usb: USBTransport
+         do {
+-            wpd = try WPDTransport(path: device.path)
++            usb = try USBTransport(device: device)
++        } catch USBOpenError.busy(let detail) {
++            record("The camera is held by another program: \(detail)")
++            cameraHeld(device)
++            return
++        } catch USBOpenError.noAccess(let detail) {
++            mode = .stopped
++            statusText = "No permission to use the camera"
++            record("No access to the camera: \(detail)")
++            showProblem("This user isn't allowed to open the camera yet. Install PentaxUtility's .deb, or add its udev rule (see the README), then unplug the camera and plug it in again.")
++            return
+         } catch {
+             mode = .stopped
+             statusText = "Couldn't open the camera"
+-            showProblem("Couldn't open the camera: \(error). Quit IMAGE Transmitter, Photos and other photo apps, then choose Camera > Reconnect.")
++            showProblem("Couldn't open the camera: \(error). Quit Shotwell, darktable and other photo apps, then choose Camera > Reconnect.")
+             return
+         }
+-        transport = wpd
+-        let vendorOps = wpd.vendorOperations
+-        if !vendorOps.isEmpty {
+-            record("Vendor operations Windows lists for the camera: " + vendorOps.map { String(format: "0x%04X", $0) }.joined(separator: " "))
+-        }
+-        let logged = LoggingTransport(wpd, log: logLine)
++        transport = usb
++        filesHolding = nil
++        releaseAttempts = 0
++        let logged = LoggingTransport(usb, log: logLine)
+         logged.verbose = settings.values.verboseLogging
+         loggingTransport = logged
+         generation += 1
+@@ -232,7 +250,7 @@ public final class Session: CorePart {
+             connectListeners.forEach { $0(summary) }
+             if settings.values.setClockOnConnect, let engine {
+                 settingClock = true
+-                record("Setting the camera clock to the PC's time, as set in Camera Info")
++                record("Setting the camera clock to the computer's time, as set in Camera Info")
+                 Task { await engine.enqueue(.setClock) }
+             }
+             mode = summary.vendorMode ? .tethered : .basic
+@@ -279,7 +297,7 @@ public final class Session: CorePart {
+             if settingClock {
+                 settingClock = false
+                 if reading.justSet {
+-                    record("Camera clock set to the PC's time" + (reading.offset.map { String(format: " (now %+.0f s)", $0) } ?? ""))
++                    record("Camera clock set to the computer's time" + (reading.offset.map { String(format: " (now %+.0f s)", $0) } ?? ""))
+                 } else if let problem = reading.problem {
+                     showProblem(problem)
+                 }
+@@ -326,6 +344,61 @@ public final class Session: CorePart {
+         if recentPhotos.count > 30 { recentPhotos.removeLast(recentPhotos.count - 30) }
+     }
+ 
++    /// Another program claimed the camera. GNOME Files does this to every PTP
++    /// camera it sees; the Linux version of Explorer and AutoPlay holding it.
++    private func cameraHeld(_ device: PortableDevice) {
++        let mount = GnomeFiles.mount(for: device)
++        let programs = GnomeFiles.cameraPrograms()
++        mode = .stopped
++        if let mount {
++            record("GNOME Files has the camera mounted as \(mount)")
++            if settings.values.releaseFromFilesAutomatically && releaseAttempts < 3 {
++                record("Releasing the camera from GNOME Files, as set")
++                releaseFromFiles(always: nil)
++                return
++            }
++            statusText = "GNOME Files is using the camera"
++            filesHolding = FilesHolding(mount: mount, programs: programs,
++                                        message: "GNOME Files opened the camera when it was plugged in, so PentaxUtility can't use it. Release it from Files to connect.")
++        } else {
++            statusText = "Another program is using the camera"
++            let names = programs.filter { $0 != "GNOME Files" }
++            let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
++            filesHolding = FilesHolding(mount: nil, programs: programs,
++                                        message: "The camera is in use by \(who). Quit it, then choose Camera > Reconnect.")
++        }
++        publish()
++    }
++
++    /// Unmounts the camera from GNOME Files, the same as Files' eject button,
++    /// then connects. `always` sets whether to do it by itself from now on.
++    public func releaseFromFiles(always: Bool?) {
++        if let always { settings.update { $0.releaseFromFilesAutomatically = always } }
++        guard let mount = filesHolding?.mount ?? device.flatMap(GnomeFiles.mount(for:)) else {
++            reconnect()
++            return
++        }
++        releaseAttempts += 1
++        statusText = "Releasing the camera from GNOME Files…"
++        publish()
++        Task.detached {
++            let failure = GnomeFiles.unmount(mount)
++            try? await Task.sleep(nanoseconds: 800_000_000)
++            await Session.shared.released(mount: mount, failure: failure)
++        }
++    }
++
++    private func released(mount: String, failure: String?) {
++        if let failure {
++            record("Couldn't release the camera from GNOME Files: \(failure)")
++            showProblem("GNOME Files didn't let go of the camera. Press the eject button next to the camera in Files, then choose Camera > Reconnect.")
++            return
++        }
++        record("Released the camera from GNOME Files (\(mount))")
++        filesHolding = nil
++        reconnect()
++    }
++
+     public func showProblem(_ message: String) {
+         problem = message
+         record("PROBLEM: \(message)")
+@@ -511,7 +584,7 @@ public final class Session: CorePart {
+     public func setClock() {
+         guard let engine, !settingClock else { return }
+         settingClock = true
+-        record("Setting the camera clock to the PC's time")
++        record("Setting the camera clock to the computer's time")
+         Task { await engine.enqueue(.setClock) }
+         publish()
+     }
+@@ -524,7 +597,7 @@ public final class Session: CorePart {
+             return
+         }
+         var environment = SystemInfo.summary
+-        if let device { environment += "\nWindows portable device: \(device.logDescription)" }
++        if let device { environment += "\nUSB device: \(device.logDescription)" }
+         environment += "\n" + PortableDevices.usbReport()
+         statusText = "Running camera check…"
+         Task { await engine.enqueue(.diagnostics(environment: environment)) }
+@@ -650,6 +723,7 @@ public final class Session: CorePart {
+         case "startInterval": startInterval()
+         case "stopInterval": stopInterval(); publish()
+         case "dismissProblem": dismissProblem()
++        case "releaseFromFiles": releaseFromFiles(always: args.bool("always"))
+         case "settings":
+             let oldFolder = settings.values.folderPath
+             settings.apply(args)
+@@ -802,6 +876,7 @@ struct SessionState: Encodable {
+     let capture: Capture
+     let recentPhotos: [Session.LoggedPhoto]
+     let problem: String?
++    let filesHolding: Session.FilesHolding?
+     let stuckPhoto: Bool
+     let liveViewActive: Bool
+     let focusCheck: Session.FocusCheckState
+@@ -843,6 +918,7 @@ struct SessionState: Encodable {
+         }
+         recentPhotos = s.recentPhotos
+         problem = s.problem
++        filesHolding = s.filesHolding
+         stuckPhoto = s.stuckPhoto
+         liveViewActive = s.liveViewActive
+         focusCheck = s.focusCheck
+diff --git a/Sources/AppCore/Tools/DustCheckModel.swift b/Sources/AppCore/Tools/DustCheckModel.swift
+index e7a2716..231d339 100644
+--- a/Sources/AppCore/Tools/DustCheckModel.swift
++++ b/Sources/AppCore/Tools/DustCheckModel.swift
+@@ -1,6 +1,6 @@
+ // Sensor Dust Check, ported from the Mac's Tools/DustCheck/DustCheckModel.swift.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ import ImageKit
+ import PTPKit
+diff --git a/Sources/AppCore/Tools/FocusStackModel.swift b/Sources/AppCore/Tools/FocusStackModel.swift
+index bcd4ddb..5231a33 100644
+--- a/Sources/AppCore/Tools/FocusStackModel.swift
++++ b/Sources/AppCore/Tools/FocusStackModel.swift
+@@ -402,8 +402,14 @@ extension FocusStackModel {
+         let list = raw ? rawFiles : jpegFiles
+         guard let app = stackApp, !list.isEmpty else { return }
+         let process = Process()
+-        process.executableURL = app
+-        process.arguments = list.map { $0.path }
++        if app.pathExtension == "desktop" {
++            // An installed app chosen by its .desktop file: GLib starts it as the desktop would.
++            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
++            process.arguments = ["gio", "launch", app.path] + list.map { $0.path }
++        } else {
++            process.executableURL = app
++            process.arguments = list.map { $0.path }
++        }
+         do {
+             try process.run()
+         } catch {
+diff --git a/Sources/AppCore/Tools/HealthLogModel.swift b/Sources/AppCore/Tools/HealthLogModel.swift
+index cf14c7b..11df6be 100644
+--- a/Sources/AppCore/Tools/HealthLogModel.swift
++++ b/Sources/AppCore/Tools/HealthLogModel.swift
+@@ -1,6 +1,6 @@
+ // Camera Health Log, ported from the Mac's Tools/HealthLog/HealthLogModel.swift.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ import ImageKit
+ import PTPKit
+diff --git a/Sources/AppCore/Tools/LensTestModel.swift b/Sources/AppCore/Tools/LensTestModel.swift
+index 1be660a..0ba24f2 100644
+--- a/Sources/AppCore/Tools/LensTestModel.swift
++++ b/Sources/AppCore/Tools/LensTestModel.swift
+@@ -467,12 +467,12 @@ public final class LensTestModel: CorePart, SideShotReceiver {
+         }
+ 
+         guard let image = PhotoPixels.image(url, rendering: .linear) else {
+-            return failed("Windows couldn't open it as a photo.")
++            return failed("it couldn't be opened as a photo.")
+         }
+         // Render the picture once; reading nine places from the RAW file
+         // directly would decode it nine times.
+         guard let whole = PhotoPixels.renderWhole(image) else {
+-            return failed("Windows couldn't render its pixels.")
++            return failed("its pixels couldn't be read.")
+         }
+         let frame = CGRect(x: 0, y: 0, width: CGFloat(whole.width), height: CGFloat(whole.height))
+         let longEdge = max(whole.width, whole.height)
+diff --git a/Sources/AppCore/Viewer/ViewerModel.swift b/Sources/AppCore/Viewer/ViewerModel.swift
+index d5ddb84..c7da84b 100644
+--- a/Sources/AppCore/Viewer/ViewerModel.swift
++++ b/Sources/AppCore/Viewer/ViewerModel.swift
+@@ -4,7 +4,7 @@
+ // zooms and goes full screen; this side says which file to show and makes a
+ // picture it can draw for RAW files.
+ 
+-import CameraKitWin
++import CameraKitLinux
+ import Foundation
+ import ImageKit
+ import ImagingBridge
+@@ -228,7 +228,7 @@ public final class ViewerModel: CorePart {
+             return
+         }
+         image = nil
+-        loadError = "Can't open \(url.lastPathComponent).\nWindows couldn't decode this file."
++        loadError = "Can't open \(url.lastPathComponent).\nThis file couldn't be decoded."
+         publish()
+     }
+ 
+@@ -343,7 +343,7 @@ public final class ViewerModel: CorePart {
+ }
+ 
+ /// Makes something the window can draw for each photo. JPEG, PNG and TIFF
+-/// files are drawn as they are (Windows decodes them), turned by their EXIF
++/// files are drawn as they are (the window decodes them), turned by their EXIF
+ /// orientation. A RAW file shows its embedded camera preview when that is big
+ /// enough, and LibRaw's full development at 100%.
+ enum ViewerImages {
+diff --git a/Sources/PentaxCore/CAPI.swift b/Sources/PentaxCore/CAPI.swift
+index ad1d09a..9119282 100644
+--- a/Sources/PentaxCore/CAPI.swift
++++ b/Sources/PentaxCore/CAPI.swift
+@@ -1,4 +1,4 @@
+-// PentaxCore.dll: the C functions the WinUI app calls (with P/Invoke).
++// libPentaxCore.so (PentaxCore.dll on Windows): the C functions the app calls (with P/Invoke).
+ //
+ //   pu_set_callback(callback)  events come back as UTF-8 JSON on any thread
+ //   pu_command(json)           a command for the session or a tool
+diff --git a/Sources/pentaxcli/main.swift b/Sources/pentaxcli/main.swift
+index fc99764..be00c92 100644
+--- a/Sources/pentaxcli/main.swift
++++ b/Sources/pentaxcli/main.swift
+@@ -1,12 +1,12 @@
+-// pentaxcli: a small command-line tool on the Windows engine, for checking a
++// pentaxcli: a small command-line tool on the engine, for checking a
+ // camera without the app.
+ //
+-//   pentaxcli list          portable devices Windows sees
+-//   pentaxcli usb           Ricoh USB devices and their drivers
++//   pentaxcli list          cameras and Ricoh devices on USB
++//   pentaxcli usb           Ricoh USB devices, their kernel drivers and access
+ //   pentaxcli info          opens the first Pentax and reads its details,
+ //                           vendor mode and shooting conditions
+ //   pentaxcli version       the engine and LibRaw versions (the build checks
+-//                           with it that the bundled DLLs load)
++//                           with it that the bundled libraries load)
+ //   pentaxcli hotpixels F   measures dark frame F as Hot Pixel Check does:
+ //                           background level, whether it looks lit, count
+ //   pentaxcli rawinfo F     opens RAW file F as Pixel Shift does and prints
+@@ -19,7 +19,7 @@
+ 
+ import Foundation
+ import PTPKit
+-import CameraKitWin
++import CameraKitLinux
+ import AppCore
+ import ToolKit
+ import ImageKit
+@@ -30,25 +30,30 @@ func line(_ s: String) { print(s); fflush(stdout) }
+ 
+ func list() throws {
+     let devices = try PortableDevices.list()
+-    if devices.isEmpty { line("No portable devices found."); return }
++    if devices.isEmpty { line("No cameras or Ricoh devices found on USB."); return }
+     for d in devices { line((d.isPentax ? "* " : "  ") + d.logDescription) }
+ }
+ 
+ func info() async throws {
+-    guard let device = try PortableDevices.list().first(where: { $0.isPentax }) else {
++    guard let device = try PortableDevices.list().first(where: { $0.isPentax && $0.isCamera }) else {
+         line("No Pentax or Ricoh camera found. Is it on, in PTP mode, and plugged in?")
+         return
+     }
+     line("Opening " + device.logDescription)
+-    let transport = try WPDTransport(path: device.path)
++    let transport: USBTransport
++    do {
++        transport = try USBTransport(device: device)
++    } catch USBOpenError.busy(let detail) {
++        line("The camera is held by another program (\(detail)).")
++        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted: run  gio mount -u \(mount)  and try again.") }
++        return
++    }
+     defer { transport.close() }
+     let camera = PentaxCamera(transport: transport)
+     let di = try DeviceInfo(try await camera.deviceInfoBytes())
+     line("Model: \(di.manufacturer) \(di.model), firmware \(di.deviceVersion)")
+     line("Vendor extension: \(String(format: "0x%08X", di.vendorExtensionID)) v\(di.vendorExtensionVersion)")
+     line("Operations: \(di.operations.count), of which vendor: \(di.operations.filter { $0 >= 0x9000 }.count)")
+-    let vendor = transport.vendorOperations
+-    line("Vendor operations the driver will pass: \(vendor.count)")
+     guard let model = PentaxModel.identify(deviceModel: di.model, usbProductID: device.usbProductID) else {
+         line("This body is not in the app's list of USB bodies.")
+         return

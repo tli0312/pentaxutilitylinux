@@ -33,7 +33,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
             git python3 python3-pip patchelf libusb-1.0-0-dev pkg-config file \
             dotnet-sdk-8.0 xvfb xauth libx11-6 libice6 libsm6 libfontconfig1 \
-            dpkg-dev fakeroot
+            dpkg-dev fakeroot imagemagick
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -129,3 +129,92 @@ jobs:
         with:
           name: engine-linux-${{ github.sha }}
           path: out/native
+
+      - name: Build the app
+        env:
+          AVALONIA_TELEMETRY_OPTOUT: "1"
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+        run: |
+          dotnet --info | head -20
+          dotnet publish app/PentaxUtility/PentaxUtility.csproj -c Release -o out/app -p:DebugType=none
+          cp -a out/native/. out/app/
+          ls -la out/app | head -20
+          du -sh out/app
+      - name: Open every tool with no camera
+        timeout-minutes: 10
+        env:
+          PRINT_SHOTS: "1"
+        run: scripts/smoke-test.sh out/app out/shots
+      - name: Make the .deb and tar.gz
+        run: scripts/make-packages.sh out/app out/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PentaxUtility-linux-${{ github.sha }}
+          path: out/dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ github.sha }}
+          path: out/shots
+          if-no-files-found: ignore
+
+  install:
+    name: Install the .deb on a clean Ubuntu 22.04
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PentaxUtility-linux-${{ github.sha }}
+          path: dist
+      - name: Install with apt, as a person would
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./dist/pentaxutility_*_amd64.deb
+          dpkg -s pentaxutility | head -5
+          test -x /opt/pentaxutility/PentaxUtility
+          test -f /lib/udev/rules.d/70-pentaxutility.rules
+          test -f /usr/share/applications/pentaxutility.desktop
+          pentaxcli version
+          pentaxcli list || true
+          echo "Libraries the app and engine can't find:"
+          ! ldd /opt/pentaxutility/libPentaxCore.so /opt/pentaxutility/libSkiaSharp.so /opt/pentaxutility/libHarfBuzzSharp.so /opt/pentaxutility/PentaxUtility | grep "not found"
+      - name: Start the installed app
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends xvfb xauth imagemagick
+          TOOLS="Tether CameraInfo" WAIT=15 scripts/smoke-test.sh /opt/pentaxutility /tmp/shots
+      - name: Remove it again
+        run: |
+          apt-get remove -y pentaxutility
+          test ! -e /opt/pentaxutility/PentaxUtility
+          test ! -e /lib/udev/rules.d/70-pentaxutility.rules
+      - name: Check the tar.gz runs from its folder
+        run: |
+          mkdir -p /tmp/t && tar -C /tmp/t -xzf dist/PentaxUtility-*-linux-x86_64.tar.gz
+          dir=$(ls -d /tmp/t/PentaxUtility-*)
+          "$dir/pentaxcli" version
+          TOOLS="Tether" WAIT=15 scripts/smoke-test.sh "$dir" /tmp/shots-tar
+
+  release:
+    name: Draft a GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: install
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PentaxUtility-linux-${{ github.sha }}
+          path: dist
+      - name: Draft the release with the .deb and tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --draft \
+            --title "PentaxUtility ${GITHUB_REF_NAME#v} for Linux" \
+            --notes "Beta for Ubuntu 22.04 and later on x86-64. Install the .deb, or unpack the tar.gz and run install.sh. See docs/TESTING-LINUX.md."

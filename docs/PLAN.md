@@ -270,3 +270,21 @@ The maintainer chose the recommended answer to all nine questions on 22 December
 | 9 | Release from Files: ask each time, or let the app release the camera from GNOME Files by itself? | Ask the first time, with a box to do it by itself from then on |
 
 The private repo `tli0312/pentaxutilitylinux` was created on 22 December 2026 and starts with this plan, the GPLv3 licence and PentaxProbe for Linux (milestone 1).
+
+## As built, 22 December 2026
+
+Milestones 2 to 6 were built straight through, as decided, with the camera
+test kept for the end. Where the build differs from the plan above:
+
+- **Avalonia 11.3, not 12.** The window uses Avalonia 11.3 (the long-standing
+  release line, with .NET 8). Everything the plan needed is in it; moving to
+  12 later is a package change.
+- **Icons** are plain symbols from the system fonts, standing in for Segoe
+  Fluent Icons, so no icon font is shipped.
+- **Keep Display Awake** holds `gnome-session-inhibit` (or `systemd-inhibit`)
+  while the viewer is open, instead of a D-Bus call, because a D-Bus
+  inhibitor ends as soon as the calling program does.
+- **TIFF in the viewer**: Avalonia's decoder doesn't read TIFF, so the window
+  has its own small reader for the TIFFs the tools write.
+- **Checks on GitHub**: every tool is opened in a virtual screen and pictured,
+  and the .deb is installed, started and removed on a clean Ubuntu 22.04.

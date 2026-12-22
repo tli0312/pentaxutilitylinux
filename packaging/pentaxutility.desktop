@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PentaxUtility
+GenericName=Camera Tethering
+Comment=Tethering, live view and camera checks for Pentax bodies over USB
+Exec=/opt/pentaxutility/PentaxUtility
+Icon=pentaxutility
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=Pentax;Ricoh;camera;tether;live view;focus stacking;pixel shift;
+StartupWMClass=PentaxUtility
