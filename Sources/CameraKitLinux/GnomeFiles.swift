@@ -1,12 +1,17 @@
-// GNOME Files (gvfs) mounts a PTP camera when it is plugged in and claims it,
+// GNOME Files (gvfs) mounts a camera when it is plugged in and claims it,
+// through its gphoto2 backend for PTP (the K-1 and KP) or its MTP backend
+// (the K-3 Mark III, whose menu calls its USB mode MTP),
 // so no other program can use it: the Linux version of Windows' AutoPlay and
 // File Explorer holding the camera. This finds that mount and lets go of it,
 // as Files' own eject button does.
 
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
 
 public enum GnomeFiles {
-    /// The gphoto2:// mount GNOME Files has for a camera. Older gvfs names
+    /// The gphoto2:// or mtp:// mount GNOME Files has for a camera. Older gvfs names
     /// the mount by USB bus and device (gphoto2://[usb:001,005]/), newer gvfs
     /// by the camera's name (gphoto2://RICOH_IMAGING_..._PENTAX_KP_.../), so
     /// both are tried, and a lone camera mount is taken when GNOME Files is
@@ -22,7 +27,7 @@ public enum GnomeFiles {
         if name.count >= 3, let m = mounts.first(where: { squeezed($0.label).contains(name) || squeezed($0.uri).contains(name) }) {
             return m.uri
         }
-        if mounts.count == 1, holders(of: device).contains("gvfsd-gphoto2") { return mounts[0].uri }
+        if mounts.count == 1, holders(of: device).contains(where: { isFilesBackend($0.name) }) { return mounts[0].uri }
         return nil
     }
 
@@ -31,13 +36,13 @@ public enum GnomeFiles {
         String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
     }
 
-    /// Every gphoto2:// mount `gio mount -l` lists, with the name Files shows.
-    /// Its lines read "Mount(0): PENTAX KP -> gphoto2://.../".
+    /// Every camera mount (gphoto2:// or mtp://) `gio mount -l` lists, with
+    /// the name Files shows. Its lines read "Mount(0): PENTAX KP -> gphoto2://.../".
     public static func gphotoMounts() -> [(label: String, uri: String)] {
         guard let out = run(["gio", "mount", "-l"]).output else { return [] }
         var mounts: [(label: String, uri: String)] = []
         for line in out.split(separator: "\n") {
-            guard let r = line.range(of: "gphoto2://") else { continue }
+            guard let r = line.range(of: "gphoto2://") ?? line.range(of: "mtp://") else { continue }
             let uri = line[r.lowerBound...].split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
             var label = ""
             if let colon = line.firstIndex(of: ":"), let arrow = line.range(of: "->"), colon < arrow.lowerBound {
@@ -48,25 +53,42 @@ public enum GnomeFiles {
         return mounts
     }
 
-    /// The programs (by process name) that have the camera's USB device file
-    /// open. Only this user's programs can be seen, which is where GNOME
-    /// Files and other photo apps run.
-    public static func holders(of device: PortableDevice) -> [String] {
+    /// The programs that have the camera's USB device file open, by process
+    /// ID and name. Only this user's programs can be seen, which is where
+    /// GNOME Files and other photo apps run.
+    public static func holders(of device: PortableDevice) -> [(pid: Int32, name: String)] {
         let target = String(format: "/dev/bus/usb/%03d/%03d", device.bus, device.address)
         let me = String(ProcessInfo.processInfo.processIdentifier)
         let fm = FileManager.default
-        var names: [String] = []
+        var found: [(pid: Int32, name: String)] = []
         for pid in (try? fm.contentsOfDirectory(atPath: "/proc")) ?? [] where pid.first?.isNumber == true && pid != me {
             guard let fds = try? fm.contentsOfDirectory(atPath: "/proc/\(pid)/fd") else { continue }
             for fd in fds {
                 guard let link = try? fm.destinationOfSymbolicLink(atPath: "/proc/\(pid)/fd/\(fd)"), link == target else { continue }
                 let comm = (try? String(contentsOfFile: "/proc/\(pid)/comm", encoding: .utf8))?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? "process \(pid)"
-                if !names.contains(comm) { names.append(comm) }
+                if let n = Int32(pid) { found.append((n, comm)) }
                 break
             }
         }
-        return names
+        return found
+    }
+
+    /// GNOME Files' camera backends, which each serve one mounted device.
+    public static func isFilesBackend(_ processName: String) -> Bool {
+        processName == "gvfsd-gphoto2" || processName == "gvfsd-mtp"
+    }
+
+    /// Stops a GNOME Files camera backend that holds the camera without a
+    /// mount `gio` lists, as `pkill gvfsd-mtp` does by hand. Each backend
+    /// serves one device, so other phones and cameras keep theirs; Files
+    /// starts a new one when it is next needed. Only gvfs backends are
+    /// stopped, never another program.
+    public static func stopBackend(_ pid: Int32, named name: String) -> Bool {
+        guard isFilesBackend(name),
+              let comm = try? String(contentsOfFile: "/proc/\(pid)/comm", encoding: .utf8),
+              comm.trimmingCharacters(in: .whitespacesAndNewlines) == name else { return false }
+        return kill(pid_t(pid), SIGTERM) == 0
     }
 
     /// A friendly name for a program holding the camera.
@@ -84,7 +106,7 @@ public enum GnomeFiles {
 
     /// Programs running that are known to open cameras, by process name.
     private static let known: [String: String] = [
-        "gvfsd-gphoto2": "GNOME Files", "gvfs-gphoto2-vo": "GNOME Files", "shotwell": "Shotwell",
+        "gvfsd-gphoto2": "GNOME Files", "gvfsd-mtp": "GNOME Files", "gvfs-gphoto2-vo": "GNOME Files", "shotwell": "Shotwell",
         "rapid-photo-dow": "Rapid Photo Downloader", "darktable": "darktable", "digikam": "digiKam",
         "entangle": "Entangle", "gphoto2": "gphoto2", "kamerad": "KDE's camera service",
     ]

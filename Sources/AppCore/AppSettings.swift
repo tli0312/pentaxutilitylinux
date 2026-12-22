@@ -30,8 +30,11 @@ public struct SettingsValues: Codable, Sendable, Equatable {
     public var viewerKeepAwake = true
     /// Focus Stacking's stacking app: a program, an AppImage or an app's .desktop file.
     public var stackingAppPath: String?
-    /// Release the camera from GNOME Files by itself when Files holds it.
-    public var releaseFromFilesAutomatically = false
+    /// Ask before taking the camera back from GNOME Files. Off by default:
+    /// Files mounts every camera it sees (the K-3 Mark III through its MTP
+    /// backend, the K-1 and KP through gphoto2), and the app takes it back
+    /// by itself, as the Mac and Windows apps just connect.
+    public var askBeforeTakingFromFiles = false
 
     public init(folderPath: String) { self.folderPath = folderPath }
 
@@ -58,7 +61,7 @@ public struct SettingsValues: Codable, Sendable, Equatable {
         viewerShowInfo = value(.viewerShowInfo, fallback.viewerShowInfo)
         viewerKeepAwake = value(.viewerKeepAwake, fallback.viewerKeepAwake)
         stackingAppPath = try? c.decodeIfPresent(String.self, forKey: .stackingAppPath)
-        releaseFromFilesAutomatically = value(.releaseFromFilesAutomatically, fallback.releaseFromFilesAutomatically)
+        askBeforeTakingFromFiles = value(.askBeforeTakingFromFiles, fallback.askBeforeTakingFromFiles)
     }
 }
 
@@ -104,7 +107,7 @@ public final class AppSettings {
             if let b = args.bool("viewerShowInfo") { v.viewerShowInfo = b }
             if let b = args.bool("viewerKeepAwake") { v.viewerKeepAwake = b }
             if let s = args.string("stackingAppPath") { v.stackingAppPath = s.isEmpty ? nil : s }
-            if let b = args.bool("releaseFromFilesAutomatically") { v.releaseFromFilesAutomatically = b }
+            if let b = args.bool("askBeforeTakingFromFiles") { v.askBeforeTakingFromFiles = b }
         }
     }
 

@@ -55,16 +55,17 @@ eject button beside the camera in Files' sidebar and run it again.
 1. Set the camera's USB connection to PTP (on the K-1 and KP: Setup menu >
    USB Connection > PTP; the K-3 Mark III uses PTP always). Turn it on and
    plug it in.
-2. Ubuntu's Files app usually opens the camera as soon as it's plugged in,
-   which keeps other programs out. PentaxUtility should then show an orange
-   bar: "GNOME Files opened the camera…" with Release from Files. Press it,
-   first without ticking "Do this by itself from now on". The camera should
-   connect within a few seconds and the bar should go.
-3. Unplug and plug in again, and this time tick the box before pressing
-   Release. Unplug and plug in once more: it should connect by itself, with
-   no bar. Camera > Release Camera from GNOME Files by Itself turns this off
-   again. If Release doesn't work, press the eject button next to the camera
-   in Files, then Camera > Reconnect, and send the log.
+2. Ubuntu's Files app opens a camera as soon as it's plugged in, which keeps
+   other programs out: through its PTP part for the K-1 and KP, and its MTP
+   part for the K-3 Mark III, whose menu calls its USB mode MTP. PentaxUtility
+   takes the camera back by itself, so it should connect within a few
+   seconds with no question. The log says "Took the camera from GNOME Files"
+   and how.
+3. Camera > Ask Before Taking the Camera from GNOME Files brings back an
+   orange bar with Release from Files instead. Turn it on, unplug and plug
+   in: the bar should show, and Release should connect. Turn it off again.
+   If neither works, press the eject button next to the camera in Files,
+   then Camera > Reconnect, and send the log.
 4. The header should show the camera's name with a green dot and "Pentax
    control mode". If it says "Basic mode: no shooting" on one of these three
    bodies, stop here and send the log and `pentaxcli info`.

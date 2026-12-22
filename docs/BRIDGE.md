@@ -71,8 +71,11 @@ reading, merging, measuring) runs off that actor, as on the Mac.
   "programs": [...], "message": "..." }`. The window shows a bar over every
   tool; its button sends `session` `releaseFromFiles` with
   `{ "always": true/false }`, which unmounts the camera with `gio mount -u`
-  and connects. The setting `releaseFromFilesAutomatically` does it without
-  asking.
+  and connects. By default the engine does that by itself: the setting
+  `askBeforeTakingFromFiles` (off unless chosen in the Camera menu) brings
+  the bar back. gvfs holds PTP cameras (K-1, KP) through `gvfsd-gphoto2`
+  and MTP ones (K-3 Mark III) through `gvfsd-mtp`; where a backend holds the
+  camera with no mount `gio` lists, the engine stops that one backend.
 - The engine loads from the app folder: the window registers a resolver that
   loads `libPentaxCore.so` beside `PentaxUtility`, and the engine and
   `pentaxcli` find the Swift runtime there by their `$ORIGIN` run path.

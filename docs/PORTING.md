@@ -62,9 +62,12 @@ with both. Publish the draft by hand after testing.
   `.deb` installs a udev rule (`packaging/70-pentaxutility.rules`) that gives
   the person at the desktop access to Ricoh's USB vendor ID 0x25FB, so the
   app runs without root.
-- GNOME Files mounts every PTP camera it sees, which keeps other programs
-  out. The app finds the mount with `gio mount -l`, asks once, and releases
-  it with `gio mount -u`, by itself afterwards if you tick the box.
+- GNOME Files mounts every camera it sees (gphoto2 for PTP, MTP for the
+  K-3 Mark III), which keeps other programs out. The app finds the program
+  holding the camera's USB device file, unmounts Files' mount with
+  `gio mount -u`, or stops the one gvfs backend holding it, and connects,
+  by itself unless Camera > Ask Before Taking the Camera from GNOME Files
+  is on.
 - RAW files are read with LibRaw, as on Windows. The viewer reads TIFF files
   with its own reader (`Viewer/TiffReader.cs`), since Avalonia's decoder
   doesn't.

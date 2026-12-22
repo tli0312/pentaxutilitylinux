@@ -1,5 +1,5 @@
 diff --git a/Sources/AppCore/AppSettings.swift b/Sources/AppCore/AppSettings.swift
-index 78c7460..c1510bd 100644
+index 78c7460..2e9b868 100644
 --- a/Sources/AppCore/AppSettings.swift
 +++ b/Sources/AppCore/AppSettings.swift
 @@ -2,7 +2,7 @@
@@ -11,27 +11,30 @@ index 78c7460..c1510bd 100644
  import Foundation
  
  public struct SettingsValues: Codable, Sendable, Equatable {
-@@ -28,8 +28,10 @@ public struct SettingsValues: Codable, Sendable, Equatable {
+@@ -28,8 +28,13 @@ public struct SettingsValues: Codable, Sendable, Equatable {
      public var viewerPreferRaw = false
      public var viewerShowInfo = true
      public var viewerKeepAwake = true
 -    /// Focus Stacking's stacking app, as a path to its .exe.
 +    /// Focus Stacking's stacking app: a program, an AppImage or an app's .desktop file.
      public var stackingAppPath: String?
-+    /// Release the camera from GNOME Files by itself when Files holds it.
-+    public var releaseFromFilesAutomatically = false
++    /// Ask before taking the camera back from GNOME Files. Off by default:
++    /// Files mounts every camera it sees (the K-3 Mark III through its MTP
++    /// backend, the K-1 and KP through gphoto2), and the app takes it back
++    /// by itself, as the Mac and Windows apps just connect.
++    public var askBeforeTakingFromFiles = false
  
      public init(folderPath: String) { self.folderPath = folderPath }
  
-@@ -56,6 +58,7 @@ public struct SettingsValues: Codable, Sendable, Equatable {
+@@ -56,6 +61,7 @@ public struct SettingsValues: Codable, Sendable, Equatable {
          viewerShowInfo = value(.viewerShowInfo, fallback.viewerShowInfo)
          viewerKeepAwake = value(.viewerKeepAwake, fallback.viewerKeepAwake)
          stackingAppPath = try? c.decodeIfPresent(String.self, forKey: .stackingAppPath)
-+        releaseFromFilesAutomatically = value(.releaseFromFilesAutomatically, fallback.releaseFromFilesAutomatically)
++        askBeforeTakingFromFiles = value(.askBeforeTakingFromFiles, fallback.askBeforeTakingFromFiles)
      }
  }
  
-@@ -64,7 +67,7 @@ public final class AppSettings {
+@@ -64,7 +70,7 @@ public final class AppSettings {
      public private(set) var values: SettingsValues
      private let file: URL
  
@@ -40,15 +43,15 @@ index 78c7460..c1510bd 100644
          self.file = file
          if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(SettingsValues.self, from: data) {
              values = saved
-@@ -101,6 +104,7 @@ public final class AppSettings {
+@@ -101,6 +107,7 @@ public final class AppSettings {
              if let b = args.bool("viewerShowInfo") { v.viewerShowInfo = b }
              if let b = args.bool("viewerKeepAwake") { v.viewerKeepAwake = b }
              if let s = args.string("stackingAppPath") { v.stackingAppPath = s.isEmpty ? nil : s }
-+            if let b = args.bool("releaseFromFilesAutomatically") { v.releaseFromFilesAutomatically = b }
++            if let b = args.bool("askBeforeTakingFromFiles") { v.askBeforeTakingFromFiles = b }
          }
      }
  
-@@ -111,9 +115,9 @@ public final class AppSettings {
+@@ -111,9 +118,9 @@ public final class AppSettings {
          if let data = try? encoder.encode(values) { try? data.write(to: file, options: .atomic) }
      }
  
@@ -102,7 +105,7 @@ index 5e9a2d0..3816ab3 100644
  import ImageKit
  import ImagingBridge
 diff --git a/Sources/AppCore/Session.swift b/Sources/AppCore/Session.swift
-index 4150b39..d5077f6 100644
+index 4150b39..3254d06 100644
 --- a/Sources/AppCore/Session.swift
 +++ b/Sources/AppCore/Session.swift
 @@ -4,7 +4,7 @@
@@ -237,24 +240,30 @@ index 4150b39..d5077f6 100644
                  } else if let problem = reading.problem {
                      showProblem(problem)
                  }
-@@ -326,6 +354,84 @@ public final class Session: CorePart {
+@@ -326,6 +354,115 @@ public final class Session: CorePart {
          if recentPhotos.count > 30 { recentPhotos.removeLast(recentPhotos.count - 30) }
      }
  
-+    /// Another program claimed the camera. GNOME Files does this to every PTP
-+    /// camera it sees; the Linux version of Explorer and AutoPlay holding it.
++    /// Another program claimed the camera. GNOME Files does this to every
++    /// camera it sees, through gvfs's gphoto2 backend for PTP and its MTP
++    /// backend for the K-3 Mark III: the Linux version of Explorer and
++    /// AutoPlay holding it. The app takes the camera back by itself unless
++    /// asked to ask first.
 +    private func cameraHeld(_ device: PortableDevice) {
 +        let holders = GnomeFiles.holders(of: device)
-+        if !holders.isEmpty { record("Programs with the camera open: \(holders.joined(separator: ", "))") }
++        if !holders.isEmpty {
++            record("Programs with the camera open: \(holders.map { "\($0.name) (\($0.pid))" }.joined(separator: ", "))")
++        }
 +        let mount = GnomeFiles.mount(for: device)
++        let backend = holders.first { GnomeFiles.isFilesBackend($0.name) }
 +        let programs = GnomeFiles.cameraPrograms()
 +        mode = .stopped
-+        if let mount {
-+            record("GNOME Files has the camera mounted as \(mount)")
++        if mount != nil || backend != nil {
++            if let mount { record("GNOME Files has the camera mounted as \(mount)") }
 +            let again = usedThisRun.contains(device.usbProductID)
-+            if (settings.values.releaseFromFilesAutomatically || again) && releaseAttempts < 3 {
-+                record(again ? "Releasing the camera from GNOME Files: it was in use here before it went away"
-+                             : "Releasing the camera from GNOME Files, as set")
++            if (!settings.values.askBeforeTakingFromFiles || again) && releaseAttempts < 3 {
++                record(again ? "Taking the camera back from GNOME Files: it was in use here before it went away"
++                             : "Taking the camera from GNOME Files")
 +                releaseFromFiles(always: nil)
 +                return
 +            }
@@ -281,7 +290,7 @@ index 4150b39..d5077f6 100644
 +            return
 +        }
 +        statusText = "Another program is using the camera"
-+        let names = (holders.map(GnomeFiles.label(forProcess:)) + programs).reduce(into: [String]()) { list, name in
++        let names = (holders.map { GnomeFiles.label(forProcess: $0.name) } + programs).reduce(into: [String]()) { list, name in
 +            if name != "GNOME Files", !list.contains(name) { list.append(name) }
 +        }
 +        let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
@@ -290,31 +299,56 @@ index 4150b39..d5077f6 100644
 +        publish()
 +    }
 +
-+    /// Unmounts the camera from GNOME Files, the same as Files' eject button,
-+    /// then connects. `always` sets whether to do it by itself from now on.
++    /// Takes the camera from GNOME Files: unmounts it, as Files' eject button
++    /// does, or, where gvfs holds it with no mount it lists, stops the one
++    /// gvfs backend that has it open. Then connects. `always` sets whether
++    /// to do it by itself from now on.
 +    public func releaseFromFiles(always: Bool?) {
-+        if let always { settings.update { $0.releaseFromFilesAutomatically = always } }
-+        guard let mount = filesHolding?.mount ?? device.flatMap(GnomeFiles.mount(for:)) else {
++        if let always { settings.update { $0.askBeforeTakingFromFiles = !always } }
++        guard let device else { reconnect(); return }
++        let mount = filesHolding?.mount ?? GnomeFiles.mount(for: device)
++        let backend = GnomeFiles.holders(of: device).first { GnomeFiles.isFilesBackend($0.name) }
++        guard mount != nil || backend != nil else {
 +            reconnect()
 +            return
 +        }
 +        releaseAttempts += 1
-+        statusText = "Releasing the camera from GNOME Files…"
++        statusText = "Taking the camera from GNOME Files…"
 +        publish()
 +        Task.detached {
-+            let failure = GnomeFiles.unmount(mount)
-+            try? await Task.sleep(nanoseconds: 800_000_000)
-+            await Session.shared.released(mount: mount, failure: failure)
++            var failure: String?
++            var how: String
++            if let mount {
++                failure = GnomeFiles.unmount(mount)
++                how = "unmounted \(mount)"
++                // gio can't always find a camera the backend is still opening:
++                // then the backend itself is stopped.
++                if failure != nil, let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
++                    failure = nil
++                    how = "stopped \(backend.name) (\(backend.pid)) after gio couldn't unmount it"
++                }
++            } else if let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
++                how = "stopped \(backend.name) (\(backend.pid)), which had it open with no mount"
++            } else {
++                failure = "the GNOME Files process holding it had already gone"
++                how = ""
++            }
++            try? await Task.sleep(nanoseconds: 1_000_000_000)
++            await Session.shared.released(how: how, failure: failure)
 +        }
 +    }
 +
-+    private func released(mount: String, failure: String?) {
++    private func released(how: String, failure: String?) {
 +        if let failure {
-+            record("Couldn't release the camera from GNOME Files: \(failure)")
++            record("Couldn't take the camera from GNOME Files: \(failure)")
++            if releaseAttempts < 3 {
++                reconnect()
++                return
++            }
 +            showProblem("GNOME Files didn't let go of the camera. Press the eject button next to the camera in Files, then choose Camera > Reconnect.")
 +            return
 +        }
-+        record("Released the camera from GNOME Files (\(mount))")
++        record("Took the camera from GNOME Files: \(how)")
 +        filesHolding = nil
 +        reconnect()
 +    }
@@ -322,7 +356,7 @@ index 4150b39..d5077f6 100644
      public func showProblem(_ message: String) {
          problem = message
          record("PROBLEM: \(message)")
-@@ -511,7 +617,7 @@ public final class Session: CorePart {
+@@ -511,7 +648,7 @@ public final class Session: CorePart {
      public func setClock() {
          guard let engine, !settingClock else { return }
          settingClock = true
@@ -331,7 +365,7 @@ index 4150b39..d5077f6 100644
          Task { await engine.enqueue(.setClock) }
          publish()
      }
-@@ -524,7 +630,7 @@ public final class Session: CorePart {
+@@ -524,7 +661,7 @@ public final class Session: CorePart {
              return
          }
          var environment = SystemInfo.summary
@@ -340,7 +374,7 @@ index 4150b39..d5077f6 100644
          environment += "\n" + PortableDevices.usbReport()
          statusText = "Running camera check…"
          Task { await engine.enqueue(.diagnostics(environment: environment)) }
-@@ -533,6 +639,8 @@ public final class Session: CorePart {
+@@ -533,6 +670,8 @@ public final class Session: CorePart {
  
      public func reconnect() {
          record("Reconnecting")
@@ -349,7 +383,7 @@ index 4150b39..d5077f6 100644
          problem = nil
          stopInterval()
          let oldTask = engineTask
-@@ -650,6 +758,7 @@ public final class Session: CorePart {
+@@ -650,6 +789,7 @@ public final class Session: CorePart {
          case "startInterval": startInterval()
          case "stopInterval": stopInterval(); publish()
          case "dismissProblem": dismissProblem()
@@ -357,7 +391,7 @@ index 4150b39..d5077f6 100644
          case "settings":
              let oldFolder = settings.values.folderPath
              settings.apply(args)
-@@ -802,6 +911,7 @@ struct SessionState: Encodable {
+@@ -802,6 +942,7 @@ struct SessionState: Encodable {
      let capture: Capture
      let recentPhotos: [Session.LoggedPhoto]
      let problem: String?
@@ -365,7 +399,7 @@ index 4150b39..d5077f6 100644
      let stuckPhoto: Bool
      let liveViewActive: Bool
      let focusCheck: Session.FocusCheckState
-@@ -843,6 +953,7 @@ struct SessionState: Encodable {
+@@ -843,6 +984,7 @@ struct SessionState: Encodable {
          }
          recentPhotos = s.recentPhotos
          problem = s.problem

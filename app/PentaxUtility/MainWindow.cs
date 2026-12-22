@@ -31,9 +31,9 @@ public sealed class MainWindow : Window
     private readonly MenuItem _reconnect = new() { Header = "Reconnect" };
     private readonly MenuItem _disconnect = new() { Header = "Disconnect" };
     private readonly MenuItem _discard = new() { Header = "Discard Stuck Photo" };
-    private readonly MenuItem _autoRelease = new() { Header = "Release Camera from GNOME Files by Itself", ToggleType = MenuItemToggleType.CheckBox };
+    private readonly MenuItem _askFirst = new() { Header = "Ask Before Taking the Camera from GNOME Files", ToggleType = MenuItemToggleType.CheckBox };
     private readonly FilesBanner _filesBanner = new();
-    private bool _closing, _canShoot, _hasCamera, _autoReleaseOn;
+    private bool _closing, _canShoot, _hasCamera, _askFirstOn;
 
     public MainWindow()
     {
@@ -192,8 +192,8 @@ public sealed class MainWindow : Window
             _reconnect.IsEnabled = _hasCamera;
             _disconnect.IsEnabled = _hasCamera;
             _discard.IsEnabled = state.Bool("stuckPhoto");
-            _autoReleaseOn = state.Get("settings").Bool("releaseFromFilesAutomatically");
-            _autoRelease.IsChecked = _autoReleaseOn;
+            _askFirstOn = state.Get("settings").Bool("askBeforeTakingFromFiles");
+            _askFirst.IsChecked = _askFirstOn;
             _filesBanner.Update(state);
         }
         if (_shown != null && (part == "session" || _shown.Parts.Contains(part))) _shown.Update(part, state);
@@ -222,8 +222,8 @@ public sealed class MainWindow : Window
         Wire(_discard, () => SessionInfo.Send("discardStuckPhoto"));
         camera.Items.Add(_discard);
         camera.Items.Add(new Separator());
-        Wire(_autoRelease, () => SessionInfo.Set(new { releaseFromFilesAutomatically = !_autoReleaseOn }));
-        camera.Items.Add(_autoRelease);
+        Wire(_askFirst, () => SessionInfo.Set(new { askBeforeTakingFromFiles = !_askFirstOn }));
+        camera.Items.Add(_askFirst);
         camera.Items.Add(new Separator());
         camera.Items.Add(Item("Show Log Files", () => Shell.Reveal(SessionInfo.State.Str("logPath"))));
         bar.Items.Add(camera);

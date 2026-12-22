@@ -288,3 +288,7 @@ test kept for the end. Where the build differs from the plan above:
   has its own small reader for the TIFFs the tools write.
 - **Checks on GitHub**: every tool is opened in a virtual screen and pictured,
   and the .deb is installed, started and removed on a clean Ubuntu 22.04.
+- **GNOME Files, decision 9 changed after the camera tests:** the app now
+  takes the camera back from Files by itself, for PTP (gphoto2) and MTP
+  (the K-3 Mark III) alike, because asking held up every reconnect. Asking
+  first is a choice in the Camera menu.

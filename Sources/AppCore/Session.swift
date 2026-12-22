@@ -354,20 +354,26 @@ public final class Session: CorePart {
         if recentPhotos.count > 30 { recentPhotos.removeLast(recentPhotos.count - 30) }
     }
 
-    /// Another program claimed the camera. GNOME Files does this to every PTP
-    /// camera it sees; the Linux version of Explorer and AutoPlay holding it.
+    /// Another program claimed the camera. GNOME Files does this to every
+    /// camera it sees, through gvfs's gphoto2 backend for PTP and its MTP
+    /// backend for the K-3 Mark III: the Linux version of Explorer and
+    /// AutoPlay holding it. The app takes the camera back by itself unless
+    /// asked to ask first.
     private func cameraHeld(_ device: PortableDevice) {
         let holders = GnomeFiles.holders(of: device)
-        if !holders.isEmpty { record("Programs with the camera open: \(holders.joined(separator: ", "))") }
+        if !holders.isEmpty {
+            record("Programs with the camera open: \(holders.map { "\($0.name) (\($0.pid))" }.joined(separator: ", "))")
+        }
         let mount = GnomeFiles.mount(for: device)
+        let backend = holders.first { GnomeFiles.isFilesBackend($0.name) }
         let programs = GnomeFiles.cameraPrograms()
         mode = .stopped
-        if let mount {
-            record("GNOME Files has the camera mounted as \(mount)")
+        if mount != nil || backend != nil {
+            if let mount { record("GNOME Files has the camera mounted as \(mount)") }
             let again = usedThisRun.contains(device.usbProductID)
-            if (settings.values.releaseFromFilesAutomatically || again) && releaseAttempts < 3 {
-                record(again ? "Releasing the camera from GNOME Files: it was in use here before it went away"
-                             : "Releasing the camera from GNOME Files, as set")
+            if (!settings.values.askBeforeTakingFromFiles || again) && releaseAttempts < 3 {
+                record(again ? "Taking the camera back from GNOME Files: it was in use here before it went away"
+                             : "Taking the camera from GNOME Files")
                 releaseFromFiles(always: nil)
                 return
             }
@@ -394,7 +400,7 @@ public final class Session: CorePart {
             return
         }
         statusText = "Another program is using the camera"
-        let names = (holders.map(GnomeFiles.label(forProcess:)) + programs).reduce(into: [String]()) { list, name in
+        let names = (holders.map { GnomeFiles.label(forProcess: $0.name) } + programs).reduce(into: [String]()) { list, name in
             if name != "GNOME Files", !list.contains(name) { list.append(name) }
         }
         let who = names.isEmpty ? "another program" : names.joined(separator: ", ")
@@ -403,31 +409,56 @@ public final class Session: CorePart {
         publish()
     }
 
-    /// Unmounts the camera from GNOME Files, the same as Files' eject button,
-    /// then connects. `always` sets whether to do it by itself from now on.
+    /// Takes the camera from GNOME Files: unmounts it, as Files' eject button
+    /// does, or, where gvfs holds it with no mount it lists, stops the one
+    /// gvfs backend that has it open. Then connects. `always` sets whether
+    /// to do it by itself from now on.
     public func releaseFromFiles(always: Bool?) {
-        if let always { settings.update { $0.releaseFromFilesAutomatically = always } }
-        guard let mount = filesHolding?.mount ?? device.flatMap(GnomeFiles.mount(for:)) else {
+        if let always { settings.update { $0.askBeforeTakingFromFiles = !always } }
+        guard let device else { reconnect(); return }
+        let mount = filesHolding?.mount ?? GnomeFiles.mount(for: device)
+        let backend = GnomeFiles.holders(of: device).first { GnomeFiles.isFilesBackend($0.name) }
+        guard mount != nil || backend != nil else {
             reconnect()
             return
         }
         releaseAttempts += 1
-        statusText = "Releasing the camera from GNOME Files…"
+        statusText = "Taking the camera from GNOME Files…"
         publish()
         Task.detached {
-            let failure = GnomeFiles.unmount(mount)
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            await Session.shared.released(mount: mount, failure: failure)
+            var failure: String?
+            var how: String
+            if let mount {
+                failure = GnomeFiles.unmount(mount)
+                how = "unmounted \(mount)"
+                // gio can't always find a camera the backend is still opening:
+                // then the backend itself is stopped.
+                if failure != nil, let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
+                    failure = nil
+                    how = "stopped \(backend.name) (\(backend.pid)) after gio couldn't unmount it"
+                }
+            } else if let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
+                how = "stopped \(backend.name) (\(backend.pid)), which had it open with no mount"
+            } else {
+                failure = "the GNOME Files process holding it had already gone"
+                how = ""
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            await Session.shared.released(how: how, failure: failure)
         }
     }
 
-    private func released(mount: String, failure: String?) {
+    private func released(how: String, failure: String?) {
         if let failure {
-            record("Couldn't release the camera from GNOME Files: \(failure)")
+            record("Couldn't take the camera from GNOME Files: \(failure)")
+            if releaseAttempts < 3 {
+                reconnect()
+                return
+            }
             showProblem("GNOME Files didn't let go of the camera. Press the eject button next to the camera in Files, then choose Camera > Reconnect.")
             return
         }
-        record("Released the camera from GNOME Files (\(mount))")
+        record("Took the camera from GNOME Files: \(how)")
         filesHolding = nil
         reconnect()
     }

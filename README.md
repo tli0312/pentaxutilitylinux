@@ -18,7 +18,7 @@ Each green "Linux build" run on the Actions page has an artifact with two files:
 - `pentaxutility_<version>_amd64.deb`: `sudo apt install ./pentaxutility_<version>_amd64.deb`. Installs to `/opt/pentaxutility`, adds the app to the menu, and installs the udev rule that lets you use the camera without root.
 - `PentaxUtility-<version>-linux-x86_64.tar.gz`: unpack anywhere and run `./install.sh` once for the menu entry and the udev rule.
 
-Ubuntu's Files app opens a camera as soon as it's plugged in, which keeps other programs out. PentaxUtility then offers to release it, and can do that by itself from then on.
+Ubuntu's Files app opens a camera as soon as it's plugged in, which keeps other programs out. PentaxUtility takes the camera back by itself; Camera > Ask Before Taking the Camera from GNOME Files makes it ask first.
 
 ## How it's built
 
