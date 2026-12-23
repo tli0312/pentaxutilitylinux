@@ -274,7 +274,7 @@ public sealed class FocusStackPage : ToolPage
             var files = s.Arr("files").Count();
             _result.Show(_folder != null && files > 0);
             if (_folder != null)
-                _resultText.Text = $"{s.Int("shotsTaken")} shots in Focus Stacks\\{System.IO.Path.GetFileName(_folder.TrimEnd('\\', '/'))}";
+                _resultText.Text = $"{s.Int("shotsTaken")} shots in Focus Stacks/{System.IO.Path.GetFileName(_folder.TrimEnd('\\', '/'))}";
             _returnFocus.IsEnabled = !_isShooting;
             var app = s.Str("stackAppName");
             var hasApp = s.Str("stackApp") != null;

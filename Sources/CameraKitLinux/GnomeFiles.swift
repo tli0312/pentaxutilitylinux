@@ -31,6 +31,19 @@ public enum GnomeFiles {
         return nil
     }
 
+    /// The mount for the log, with the camera's serial number left out: newer
+    /// gvfs ends the name with it (gphoto2://RICOH_..._PENTAX_K-1_1234567/),
+    /// and the log never holds serial numbers.
+    public static func forLog(_ uri: String) -> String {
+        guard let start = uri.range(of: "://") else { return uri }
+        let rest = uri[start.upperBound...]
+        let hostEnd = rest.firstIndex(of: "/") ?? rest.endIndex
+        let host = rest[..<hostEnd]
+        guard let cut = host.lastIndex(of: "_"),
+              host[host.index(after: cut)...].contains(where: { $0.isNumber }) else { return uri }
+        return String(uri[..<start.upperBound]) + host[...cut] + "…" + rest[hostEnd...]
+    }
+
     /// Letters and digits only, lower case: "PENTAX KP" and "PENTAX_KP" match.
     private static func squeezed(_ text: String) -> String {
         String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))

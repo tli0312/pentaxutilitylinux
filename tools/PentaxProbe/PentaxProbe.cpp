@@ -211,6 +211,22 @@ static std::vector<std::string> GphotoMounts(bool& gioRan) {
     return uris;
 }
 
+// A mount for the log: newer gvfs names it after the camera with its serial
+// number at the end (gphoto2://RICOH_..._PENTAX_K-1_1234567/), which is left out.
+static std::string ForLog(const std::string& uri) {
+    size_t start = uri.find("://");
+    if (start == std::string::npos) return uri;
+    start += 3;
+    size_t end = uri.find('/', start);
+    if (end == std::string::npos) end = uri.size();
+    size_t cut = uri.rfind('_', end);
+    if (cut == std::string::npos || cut < start) return uri;
+    bool digit = false;
+    for (size_t i = cut + 1; i < end; i++) if (isdigit((unsigned char)uri[i])) digit = true;
+    if (!digit) return uri;
+    return uri.substr(0, cut + 1) + "..." + uri.substr(end);
+}
+
 // The gphoto2 mount for one USB device, named by gvfs as gphoto2://usb:BBB,DDD/.
 static std::string MountFor(const std::vector<std::string>& uris, int bus, int address) {
     char key[32];
@@ -1264,7 +1280,7 @@ int main(int argc, char** argv) {
         bool gioRan = false;
         std::vector<std::string> mounts = GphotoMounts(gioRan);
         if (!gioRan) Log("`gio mount -l` didn't run, so GNOME Files mounts aren't shown");
-        for (const auto& m : mounts) Log("GNOME Files (gvfs) has a camera mounted: %s", m.c_str());
+        for (const auto& m : mounts) Log("GNOME Files (gvfs) has a camera mounted: %s", ForLog(m).c_str());
 
         if (chosen) {
             Log("-- Access without root");
@@ -1281,7 +1297,7 @@ int main(int argc, char** argv) {
                 Record("Open the camera", "PASS");
                 libusb_set_auto_detach_kernel_driver(h, 1);
                 std::string mount = MountFor(mounts, chosen->bus, chosen->address);
-                if (!mount.empty()) Log("GNOME Files has this camera mounted as %s", mount.c_str());
+                if (!mount.empty()) Log("GNOME Files has this camera mounted as %s", ForLog(mount).c_str());
                 rc = libusb_claim_interface(h, chosen->ptpInterface);
                 if (rc == 0) {
                     Record("Claim the camera's PTP interface", "PASS", mount.empty() ? "GNOME Files wasn't holding it" : "");
@@ -1292,7 +1308,7 @@ int main(int argc, char** argv) {
                         bool ok = false;
                         auto t0 = std::chrono::steady_clock::now();
                         RunCapture({"gio", "mount", "-u", mount}, ok);
-                        Log("`gio mount -u %s` %s after %.2f s", mount.c_str(), ok ? "succeeded" : "FAILED", Since(t0));
+                        Log("`gio mount -u %s` %s after %.2f s", ForLog(mount).c_str(), ok ? "succeeded" : "FAILED", Since(t0));
                         for (int tries = 0; tries < 10; ++tries) {
                             Sleep_(0.5);
                             rc = libusb_claim_interface(h, chosen->ptpInterface);

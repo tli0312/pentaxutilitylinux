@@ -1,6 +1,6 @@
 # PentaxUtility for Linux: port plan
 
-As of 22 December 2026. The private repo starts with this plan, the licence and PentaxProbe (milestone 1).
+As of 22 December 2026, when the repo started with this plan, the licence and PentaxProbe (milestone 1). What was built is in [As built](#as-built-22-december-2026) at the end, and the camera test's results are in [TESTING-LINUX.md](TESTING-LINUX.md#results-22-december-2026).
 
 ## Summary and recommendation
 

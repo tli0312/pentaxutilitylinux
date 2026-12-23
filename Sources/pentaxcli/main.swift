@@ -45,7 +45,7 @@ func info() async throws {
         transport = try USBTransport(device: device)
     } catch USBOpenError.busy(let detail) {
         line("The camera is held by another program (\(detail)).")
-        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted: run  gio mount -u \(mount)  and try again.") }
+        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted as \(GnomeFiles.forLog(mount)): press the eject button next to the camera in Files and try again.") }
         return
     }
     defer { transport.close() }

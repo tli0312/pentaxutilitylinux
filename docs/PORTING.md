@@ -54,7 +54,9 @@ that both use.
 
 Push a tag `vX.Y.Z` (the Mac version). The workflow builds the .deb and the
 tar.gz, installs the .deb on a clean Ubuntu 22.04, and drafts a GitHub release
-with both. Publish the draft by hand after testing.
+with both and `SHA256SUMS`. Its notes are `packaging/release-notes.md`, with
+VERSION replaced by the version; edit that file first if the release needs
+different words. Publish the draft by hand after testing.
 
 ## What differs from the Mac and Windows, on purpose
 
@@ -67,7 +69,9 @@ with both. Publish the draft by hand after testing.
   holding the camera's USB device file, unmounts Files' mount with
   `gio mount -u`, or stops the one gvfs backend holding it, and connects,
   by itself unless Camera > Ask Before Taking the Camera from GNOME Files
-  is on.
+  is on. Newer gvfs names the mount after the camera with its serial number
+  at the end, so the log writes the mount with that part left out
+  (`GnomeFiles.forLog`).
 - RAW files are read with LibRaw, as on Windows. The viewer reads TIFF files
   with its own reader (`Viewer/TiffReader.cs`), since Avalonia's decoder
   doesn't.

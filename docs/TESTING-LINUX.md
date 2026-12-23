@@ -1,11 +1,11 @@
 # Trying PentaxUtility for Linux with a camera
 
-The whole Linux version was built in one go and has only been checked by the
-automatic tests on GitHub's machines, with no camera: the engine's 171 tests,
-every tool opened in a virtual screen, and the .deb installed and removed on a
-clean Ubuntu 22.04. This list is the first real try, with a K-1, KP or K-3
-Mark III on Ubuntu 22.04 (x86-64, the GNOME desktop). Go through it in order:
-parts 1 and 2 decide whether the rest can work.
+The checklist for trying a build with a camera, on Ubuntu 22.04 (x86-64, the
+GNOME desktop) with a K-1, KP or K-3 Mark III. Every build is also checked on
+GitHub's machines with no camera: the engine's 171 tests, every tool opened in
+a virtual screen, and the .deb installed and removed on a clean Ubuntu 22.04.
+Go through it in order: parts 1 and 2 decide whether the rest can work. The
+results of the beta's camera test are at the end.
 
 Nothing here changes a camera setting except the ones you change yourself and
 the clock when you set it. The log is in `~/.local/state/PentaxUtility/Logs`
@@ -159,6 +159,33 @@ since both read RAW files with LibRaw, and be close to the Mac's.
    should appear in a Pixel Shift folder beside the RAW. Drop a K-1 Pixel
    Shift file and watch System Monitor: a few hundred MB to about 1.6 GB
    during the merge is expected; note it if it goes past 2 GB or stays high.
+
+## Results, 22 December 2026
+
+The 1.0.2 beta was tried on Ubuntu 22.04 (Ubuntu on Xorg) with a K-1, a KP and
+a K-3 Mark III, in four rounds; the final build was 4e68487. Most tools worked
+from the first round. Fixed along the way:
+
+- The focus check shot showed only after another button was pressed. It now
+  shows the camera's own full-size JPEG from inside the RAW at once (0.2 to
+  0.3 s on the K-3 Mark III), with live view held still until it appears.
+- Turning the camera off and on with the app open left it held by GNOME Files
+  ("in use by another program"). The app now takes it back by itself, from
+  both the gphoto2 (PTP) and the MTP backend.
+- Lens Test showed no aperture buttons or Start until the tool was opened
+  again. It now refreshes when the camera's controls arrive, as do AF
+  Fine-Tune Helper, Focus Stacking and Star Focus Meter.
+- The build code is shown in About, the log's first line and crash reports.
+
+Still to look at or worth knowing:
+
+- The K-1's dark frame at 30 s, ISO 1600 and 21 to 23 °C counts 5000+ hot
+  pixels, against 403 to 818 on the KP. It hasn't been compared with the Mac
+  app on the same file yet, so it may be what that sensor gives at that
+  setting.
+- The K-3 Mark III refuses focus moves of a single step; two or more work, so
+  use the medium and large steps on that body.
+- The Wayland session hasn't been tried with a camera.
 
 ## What's known to be different from the Mac and Windows
 

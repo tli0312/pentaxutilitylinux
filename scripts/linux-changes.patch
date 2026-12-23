@@ -151,7 +151,7 @@ index 5e9a2d0..409a4f0 100644
      public static func base64(_ pixels: PhotoPixelData?, png: Bool = false, quality: Int = 88) -> String? {
          guard let pixels, let data = encode(pixels, png: png, quality: quality) else { return nil }
 diff --git a/Sources/AppCore/Session.swift b/Sources/AppCore/Session.swift
-index 4150b39..db3ad9f 100644
+index 4150b39..fa677d6 100644
 --- a/Sources/AppCore/Session.swift
 +++ b/Sources/AppCore/Session.swift
 @@ -4,7 +4,7 @@
@@ -312,7 +312,7 @@ index 4150b39..db3ad9f 100644
 +        let programs = GnomeFiles.cameraPrograms()
 +        mode = .stopped
 +        if mount != nil || backend != nil {
-+            if let mount { record("GNOME Files has the camera mounted as \(mount)") }
++            if let mount { record("GNOME Files has the camera mounted as \(GnomeFiles.forLog(mount))") }
 +            let again = usedThisRun.contains(device.usbProductID)
 +            if (!settings.values.askBeforeTakingFromFiles || again) && releaseAttempts < 3 {
 +                record(again ? "Taking the camera back from GNOME Files: it was in use here before it went away"
@@ -373,7 +373,7 @@ index 4150b39..db3ad9f 100644
 +            var how: String
 +            if let mount {
 +                failure = GnomeFiles.unmount(mount)
-+                how = "unmounted \(mount)"
++                how = "unmounted \(GnomeFiles.forLog(mount))"
 +                // gio can't always find a camera the backend is still opening:
 +                // then the backend itself is stopped.
 +                if failure != nil, let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
@@ -624,7 +624,7 @@ index ad1d09a..9119282 100644
  //   pu_set_callback(callback)  events come back as UTF-8 JSON on any thread
  //   pu_command(json)           a command for the session or a tool
 diff --git a/Sources/pentaxcli/main.swift b/Sources/pentaxcli/main.swift
-index fc99764..be00c92 100644
+index fc99764..7ee1610 100644
 --- a/Sources/pentaxcli/main.swift
 +++ b/Sources/pentaxcli/main.swift
 @@ -1,12 +1,12 @@
@@ -675,7 +675,7 @@ index fc99764..be00c92 100644
 +        transport = try USBTransport(device: device)
 +    } catch USBOpenError.busy(let detail) {
 +        line("The camera is held by another program (\(detail)).")
-+        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted: run  gio mount -u \(mount)  and try again.") }
++        if let mount = GnomeFiles.mount(for: device) { line("GNOME Files has it mounted as \(GnomeFiles.forLog(mount)): press the eject button next to the camera in Files and try again.") }
 +        return
 +    }
      defer { transport.close() }

@@ -211,10 +211,15 @@ jobs:
         with:
           name: PentaxUtility-linux-${{ github.sha }}
           path: dist
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: packaging
       - name: Draft the release with the .deb and tar.gz
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
+          sed "s/VERSION/${version}/g" src/packaging/release-notes.md > notes.md
           gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --draft \
-            --title "PentaxUtility ${GITHUB_REF_NAME#v} for Linux" \
-            --notes "Beta for Ubuntu 22.04 and later on x86-64. Install the .deb, or unpack the tar.gz and run install.sh. See docs/TESTING-LINUX.md."
+            --title "PentaxUtility for Linux ${version} beta" --notes-file notes.md

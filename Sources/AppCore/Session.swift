@@ -373,7 +373,7 @@ public final class Session: CorePart {
         let programs = GnomeFiles.cameraPrograms()
         mode = .stopped
         if mount != nil || backend != nil {
-            if let mount { record("GNOME Files has the camera mounted as \(mount)") }
+            if let mount { record("GNOME Files has the camera mounted as \(GnomeFiles.forLog(mount))") }
             let again = usedThisRun.contains(device.usbProductID)
             if (!settings.values.askBeforeTakingFromFiles || again) && releaseAttempts < 3 {
                 record(again ? "Taking the camera back from GNOME Files: it was in use here before it went away"
@@ -434,7 +434,7 @@ public final class Session: CorePart {
             var how: String
             if let mount {
                 failure = GnomeFiles.unmount(mount)
-                how = "unmounted \(mount)"
+                how = "unmounted \(GnomeFiles.forLog(mount))"
                 // gio can't always find a camera the backend is still opening:
                 // then the backend itself is stopped.
                 if failure != nil, let backend, GnomeFiles.stopBackend(backend.pid, named: backend.name) {
