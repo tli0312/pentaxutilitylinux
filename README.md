@@ -310,6 +310,8 @@ Want a tool that isn't here, support for another body, a Flatpak, an ARM build f
 
 PentaxUtility for Linux is free software under the GNU GPL version 3, the same licence as the Mac and Windows apps (see [LICENSE](LICENSE)).
 
+**Written by [Claude](https://claude.ai), Anthropic's AI assistant.** Claude wrote the Linux port's code, scripts, build and documents, and every commit in this repository is Claude's. The maintainer set the goals, chose the plan and tested each build on a K-1, a KP and a K-3 Mark III, sending back logs until it worked.
+
 It is built on these projects, with thanks:
 
 - **[PentaxUtility for Mac](https://github.com/tli0312/PentaxUtility)**: the camera engine, the measuring tools and the Pixel Shift merge are the Mac app's code.
