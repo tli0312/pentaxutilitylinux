@@ -215,11 +215,17 @@ jobs:
         with:
           path: src
           sparse-checkout: packaging
-      - name: Draft the release with the .deb and tar.gz
+      - name: Attach the .deb and tar.gz to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           sed "s/VERSION/${version}/g" src/packaging/release-notes.md > notes.md
-          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --draft \
-            --title "PentaxUtility for Linux ${version} beta" --notes-file notes.md
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            # The release was made on GitHub's Releases page, which made the tag:
+            # add the files to it and leave its words as they are.
+            gh release upload "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --draft \
+              --title "PentaxUtility for Linux ${version} beta" --notes-file notes.md
+          fi

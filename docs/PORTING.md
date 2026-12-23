@@ -52,11 +52,12 @@ that both use.
 
 ## Making a release
 
-Push a tag `vX.Y.Z` (the Mac version). The workflow builds the .deb and the
-tar.gz, installs the .deb on a clean Ubuntu 22.04, and drafts a GitHub release
-with both and `SHA256SUMS`. Its notes are `packaging/release-notes.md`, with
+Push a tag `vX.Y.Z` (the Mac version), or make the release on GitHub's
+Releases page with a new tag `vX.Y.Z` on main. The workflow builds the .deb
+and the tar.gz, installs the .deb on a clean Ubuntu 22.04, and attaches both
+and `SHA256SUMS` to the release, drafting one if there isn't one yet. Its notes are `packaging/release-notes.md`, with
 VERSION replaced by the version; edit that file first if the release needs
-different words. Publish the draft by hand after testing.
+different words. Publish a draft by hand after testing.
 
 ## What differs from the Mac and Windows, on purpose
 
