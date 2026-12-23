@@ -10,6 +10,10 @@ This is the Linux version of [PentaxUtility for Mac](https://github.com/tli0312/
 
 > **On a Mac or a Windows PC?** Get [PentaxUtility for Mac](https://github.com/tli0312/PentaxUtility/releases) or [PentaxUtility for Windows](https://github.com/tli0312/pentaxutilitywindows/releases) instead. This page is for the Linux version.
 
+![Star Focus Meter on a K-1 with test shots, the star size graphed against the focus position, and Find Best Focus](docs/screenshots/star-focus-meter.png)
+
+*The screenshots on this page are from the Mac version. The Linux version has the same tools, controls and layout, so it works the same way; its window is drawn by a Linux toolkit and looks a little different.*
+
 ## What it does
 
 | | Tool | What it does for you |
@@ -85,11 +89,15 @@ The oldest bodies may not write a shutter count or temperature into their photos
 
 ### Tether
 
+![Tether on a K-1: Take Photo, the interval timer, the exposure settings and the photos saved this session](docs/screenshots/tether.png)
+
 **Take Photo** (Ctrl+Enter, with autofocus first if you like) shoots and downloads the photo to the save folder. The interval timer takes a set number of photos a set time apart, and aperture, shutter, ISO and exposure compensation can be changed from the computer (those the camera's mode dial sets are greyed out). Each photo saved in the session is listed with its size and download time, and **Show in Files** opens the folder.
 
 **The viewer** (Window > Open Viewer, Ctrl+Shift+T, or the **Open Viewer** button) shows the photos in the save folder as they arrive, in a window of its own that can go on a second display. Its choices are on its right-click menu: jump to each new photo, RAW or JPEG of a pair, which display, and keeping the display awake. Keys: ← → Home End to move, Space or Z to zoom, F or F11 for full screen, I for the info bar, L for the newest photo, and Esc.
 
 ### Live View
+
+![Live View on a K-1 with the fine grid, the histogram and the focus check box](docs/screenshots/live-view.png)
 
 The camera's live view on the computer, with a grid (thirds or fine), a histogram, focus peaking (red on the sharpest edges, three sensitivities) and the focus buttons. Live view stops when you leave the tool, because it keeps the mirror up.
 
@@ -109,6 +117,8 @@ The histogram comes from the live view frame, which the camera has already proce
 
 ### Film Scanning
 
+![Film Scanning on a K-3 Mark III, showing a black and white negative as a positive in live view, with the film, film base, adjust and saving settings](docs/screenshots/film-scanning.png)
+
 Turns film negatives shot with the camera into positives. Put the negative on an even light (a light pad, or a phone or tablet at full white in a dark room) in a holder that keeps it flat, and use a macro lens.
 
 - **Live:** with the camera in Pentax control mode, **Start Live View** shows the negative as a positive, balanced frame by frame, for framing and focus. It comes from the camera's small processed JPEG, so its colour is only a guide.
@@ -126,6 +136,8 @@ The conversion is a straightforward one (film base, a density curve per channel,
 
 ### Focus Stacking
 
+![Focus Stacking in live view, with the range, the steps between shots and the gap buttons](docs/screenshots/focus-stacking.png)
+
 Shoots a focus stack: a series of shots with the focus moved a set number of steps between them, for merging in Helicon Focus, Zerene Stacker or a similar app. It needs the camera in Pentax control mode, an autofocus lens set to AF, and a tripod.
 
 - **Find the range:** in live view, focus on the nearest part of the subject and press **Mark Start**. Move to the farthest part with the gap buttons (← and →, or Shift for five gaps) and press **Mark End**. Each press moves one gap between shots, the same move the series makes, so live view shows how far apart two shots will be; if it barely changes the focus, raise the steps between shots first. The fine buttons (Alt+← and Alt+→) make the smallest move the camera accepts, to set the start. The tool counts the gaps between the marks and sets the number of shots and the direction. You can also set the shots and direction yourself.
@@ -135,6 +147,8 @@ Shoots a focus stack: a series of shots with the focus moved a set number of ste
 The camera reports no focus distance, so the range is counted in its own focus steps, whose size changes with the lens and the distance. On a KP, 4 steps between shots was a small change, 8 clearly visible, and 12 a good balance of speed and overlap, so 12 is the starting value; up to 60 can be set. Try a short series first and check the shots overlap, and set the exposure in manual mode so every shot matches.
 
 ### Pixel Shift
+
+![Pixel Shift with motion correction, exposure and saving settings](docs/screenshots/pixel-shift.png)
 
 Merges a Pentax Pixel Shift photo into one full-colour picture. With Pixel Shift Resolution on, the camera takes four frames, moving the sensor one pixel between them, so every point is seen through red, blue and two green filters. Putting them together gives each pixel its own red, green and blue with no demosaicing, so fine detail and colour are cleaner than in a single shot. The camera saves all four frames in one PEF or DNG file.
 
@@ -149,6 +163,8 @@ Merged pictures are saved as 16-bit TIFF files (LZW, sRGB) in a **Pixel Shift** 
 
 ### Camera Info
 
+![Camera Info on a K-1: model, firmware, battery, both memory cards, the camera clock and the current settings](docs/screenshots/camera-info.png)
+
 From the camera: model, firmware, whether Pentax control mode is on, battery level and the memory cards (free space and about how many more photos). The serial number is never shown or logged. **Run Camera Check** saves a full read-only report.
 
 **Clock:** the camera's date and time beside the computer's, and how far apart they are. **Set to Computer Time** sets the camera to the computer's local time, to the second, and reads it back; **Set it each time a camera connects** does that on every connection, so each body you plug in is put right. The camera's own time zone, daylight saving and World Time settings are left alone.
@@ -156,6 +172,8 @@ From the camera: model, firmware, whether Pentax control mode is on, battery lev
 **From a photo:** the shutter count and camera temperature that Pentax bodies write into each photo. It reads the newest photo in the save folder, or any Pentax JPEG, PEF or DNG you drop on the window or choose. The shutter count counts mechanical shutter releases only, not live view or video, and a service can reset it.
 
 ### Hot Pixel Check
+
+![Hot Pixel Check with the dark frame steps and a saved check in the history](docs/screenshots/hot-pixel-check.png)
 
 Finds the pixels that stay bright in a dark frame, a photo taken with the lens cap on. With the camera in Pentax control mode, set the shutter speed and ISO in the tool and press **Take Dark Frame** (Ctrl+Enter). The tool takes the shot without autofocus and keeps it out of your save folder. Set long shutter speeds in the tool rather than on the camera, so the app knows how long to wait for the photo. You can also drop or choose a dark frame you took yourself.
 
@@ -166,6 +184,8 @@ The result shows the count, a map of the frame and the brightest pixels, and spl
 A check is most useful as a record: compare one taken now with one after a Pixel Mapping, after a season of long exposures, or on a used body you're thinking of buying. Heat raises the count, so compare checks taken at a similar camera temperature.
 
 ### Sensor Dust Check
+
+![Sensor Dust Check with the test shot steps and a saved check in the history](docs/screenshots/sensor-dust-check.png)
 
 Maps the dust on the sensor from a photo of a plain bright sky or a plain wall, taken at f/16 to f/22 with the subject blurred. Dust sits a little in front of the sensor, so it casts a soft shadow that is sharpest and darkest at small apertures. With the camera in Pentax control mode, set the aperture, exposure compensation and ISO in the tool and press **Take Test Shot** (Ctrl+Enter). The shot is taken without autofocus and kept out of your save folder. You can also drop or choose a photo you took yourself.
 
@@ -182,6 +202,8 @@ The result gives a rule-of-thumb verdict (looks clean, a few spots, or worth cle
 Each check is saved on this computer and compared with the previous check of the same body, so you can see which spots are new, still there or gone. A photo that is too dark, nearly white, or not plain enough (detail, clouds or shadows) is measured and shown with a note, but not saved. Checks at different apertures show different faint spots, so compare checks taken at the same aperture.
 
 ### Camera Health Log
+
+![Camera Health Log for a K-1: shutter count, temperature, firmware, battery, hot pixels, dust and the history](docs/screenshots/camera-health-log.png)
 
 A running history of each camera body, built as you use the app, with nothing extra to shoot:
 
@@ -200,6 +222,8 @@ The tool shows the newest of each reading with when and where it came from, the 
 
 ### Star Focus Meter
 
+![Star Focus Meter on a K-1 with test shots, the star size graphed against the focus position, and Find Best Focus](docs/screenshots/star-focus-meter.png)
+
 Helps you focus on stars at night. It shows one number, the half-flux radius of the stars in a box you draw: the radius in pixels that holds half of each star's light, as a median over the stars. It falls as the stars get sharper, so focus is best where it is smallest. A graph shows every reading, in the order taken or against the focus position, so the low point is easy to see while you turn the ring or step focus.
 
 - **The box:** drag on the picture to draw it around a few stars, away from the edges and from anything bright on the ground. **Whole Frame** measures everything. Green circles mark the stars measured; orange ones are clipped and are left out when enough others are measured.
@@ -212,6 +236,8 @@ The number compares focus from one reading to the next. It depends on the lens, 
 
 ### AF Fine-Tune Helper
 
+![AF Fine-Tune Helper after a K-1 series of -8 to +8 with three shots each: sharpest at -4, with Refine Around -4 and the sharpness chart](docs/screenshots/af-fine-tune-helper.png)
+
 Finds the AF Fine Adjustment value that gives the sharpest focus with a lens. The camera doesn't let a computer change that value, so you set it on the camera and the tool does the rest.
 
 1. Put the camera on a tripod in front of a flat, detailed target at your usual distance, with the lens wide open and AF-S on the centre point.
@@ -223,6 +249,8 @@ Finds the AF Fine Adjustment value that gives the sharpest focus with a lens. Th
 The test shots stay out of your save folder. Remember whether the camera applies the value to all lenses or only this one.
 
 ### Lens Test
+
+![Lens Test on a K-1 with a 35mm f/2: a series from f/2 to f/22, with the results table and the sharpness chart for the centre, middle and corners](docs/screenshots/lens-test.png)
 
 Measures how sharp a lens is in the centre, halfway out and in the corners, at each aperture, and how much darker the middle and the corners are.
 
@@ -242,6 +270,8 @@ RAW files are read in linear light, with no tone curve, lens corrections, sharpe
 - `pentaxcli`, in the app folder (`/opt/pentaxutility` for the .deb), is a small command-line helper for reporting problems: `pentaxcli usb` lists the camera's USB connection and what holds it, `pentaxcli info` reads the connected camera's details, and `pentaxcli hotpixels <file>` shows how Hot Pixel Check measures a dark frame. It prints no serial numbers.
 
 ## Build it yourself
+
+New to the code? [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the Mac, Windows and Linux apps are put together, which languages and frameworks each uses, and how the three repositories build on each other.
 
 You need a 64-bit x86 Ubuntu 22.04 (or later) computer with:
 
@@ -270,7 +300,11 @@ How the code is laid out:
 - `packaging/`, `scripts/`: the desktop entry, the camera rule and the build scripts.
 - `tools/PentaxProbe`: a small test program for checking a camera's USB connection.
 
-[docs/BRIDGE.md](docs/BRIDGE.md) explains how the window talks to the engine, [docs/PORTING.md](docs/PORTING.md) how to bring in a new Mac or Windows release, and [docs/TESTING-LINUX.md](docs/TESTING-LINUX.md) is the checklist for trying a build with a camera.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the overview, [docs/BRIDGE.md](docs/BRIDGE.md) explains how the window talks to the engine, [docs/PORTING.md](docs/PORTING.md) how to bring in a new Mac or Windows release, and [docs/TESTING-LINUX.md](docs/TESTING-LINUX.md) is the checklist for trying a build with a camera.
+
+## Fork it and make it yours
+
+Want a tool that isn't here, support for another body, a Flatpak, an ARM build for a Raspberry Pi, or a different take on the window? Please fork the repository and try it. That's what open source is for, and this app itself is built on the Mac and Windows versions in just that way. The engine has 171 tests and every push is built and checked on GitHub, so you can change things with some confidence, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where each kind of change belongs. A fork keeps the GPLv3 licence. If you make something others would like, open an issue or a pull request to tell us about it.
 
 ## Credits and licence
 
