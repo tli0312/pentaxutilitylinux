@@ -187,6 +187,23 @@ Still to look at or worth knowing:
   use the medium and large steps on that body.
 - The Wayland session hasn't been tried with a camera.
 
+## Update, 28 December 2026: 645Z downloads
+
+The engine now has the Mac app's 645Z download fix (Mac commit 3ebe637, still
+1.0.2). The 645Z doesn't have the Pentax download commands the K-1, KP and
+K-3 Mark III use (0x900B to 0x900E), so every download failed with
+OperationNotSupported (0x2005). On a 645Z the app now downloads with the
+standard PTP commands (GetObjectInfo, then GetPartialObject in blocks, or
+GetObject) and tells the camera with 0x9003 that each photo arrived. Files
+already on the card are left alone. The K-1, KP and K-3 Mark III keep their
+download path.
+
+This is checked by the engine's tests with a simulated camera only. Nobody
+has tried it on a 645Z on Linux (or on the Mac) yet. With a 645Z: connect,
+take a photo with Take Photo and one with the camera's shutter button, and
+check that both arrive and the log says "Download path: standard PTP
+GetObject". Camera Info lists the download path too.
+
 ## What's known to be different from the Mac and Windows
 
 - The window is Avalonia (the Windows app's code on a Linux toolkit), so

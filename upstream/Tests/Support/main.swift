@@ -178,6 +178,14 @@ await runTest("TestRunTests.testEachTestsRunsAreSavedApartNewestFirst") { try Te
 await runTest("TestRunTests.testBestFromTheSavedNumbers") { TestRunTests().testBestFromTheSavedNumbers() }
 await runTest("TestRunTests.testSameLensNeedsTheSameNameAndFocalLength") { TestRunTests().testSameLensNeedsTheSameNameAndFocalLength() }
 
+await runTest("StandardDownloadTests.testObjectInfo") { try await StandardDownloadTests().testObjectInfo() }
+await runTest("StandardDownloadTests.testModelFlags") { StandardDownloadTests().testModelFlags() }
+await runTest("StandardDownloadTests.test645ZDownloadsWithStandardGetObject") { try await StandardDownloadTests().test645ZDownloadsWithStandardGetObject() }
+await runTest("StandardDownloadTests.test645ZRawPlusJpegAndWholeFileFallback") { try await StandardDownloadTests().test645ZRawPlusJpegAndWholeFileFallback() }
+await runTest("StandardDownloadTests.testPhotoTakenWithCameraButtonOn645Z") { try await StandardDownloadTests().testPhotoTakenWithCameraButtonOn645Z() }
+await runTest("StandardDownloadTests.testSideShotOn645ZGoesToItsFolder") { try await StandardDownloadTests().testSideShotOn645ZGoesToItsFolder() }
+await runTest("StandardDownloadTests.testSwitchesToStandardDownloadWhen900BIsRefused") { try await StandardDownloadTests().testSwitchesToStandardDownloadWhen900BIsRefused() }
+await runTest("StandardDownloadTests.testK1KeepsTheTransferCandidatePath") { try await StandardDownloadTests().testK1KeepsTheTransferCandidatePath() }
 let failures = TestLog.shared.failureCount
 print(failures == 0 ? "All \(TestLog.shared.testCount) tests passed" : "\(failures) checks failed")
 exit(failures == 0 ? 0 : 1)

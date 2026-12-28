@@ -21,7 +21,13 @@ What changed in each version of PentaxUtility. The [README](README.md) describes
 
 Before 1.0 three more checks were done on a K-1. Unplugging the camera while idle, during Live View and during a download: the app connected again by itself each time and left no partial file. Sensor Dust Check's grade limits from 0.9.8 were tried and kept. A Pixel Shift merge peaked at about 1.6 GB of memory and fell to about 340 MB after leaving Pixel Shift.
 
+## Next version
+
+- The README points Windows and Linux users to their versions, adds a section inviting forks, and links a new [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), the same overview as the Linux repository's, on how the three apps are built and how the repositories share code.
+
 ## 1.0.2
+
+- Photos download from the 645Z (added to the 1.0.2 DMGs on 28 December 2026, which replaced the first 1.0.2 DMGs). A 645Z user (firmware 1.30) found in PentaxTether that live view and the shutter worked but every download failed with "Pentax.GetTransferCandidateFileInfo answered OperationNotSupported (0x2005)": the 645Z doesn't have Pentax's newer download commands. The engine now downloads its photos with the standard PTP commands (GetObjectInfo, then GetPartialObject in blocks or GetObject) and tells the camera with 0x9003 that each one arrived, leaving the files already on the card alone. Tool shots still go to their own folders. Any other body that answers 0x900B with OperationNotSupported switches to the same path. The K-1, KP and K-3 Mark III are unchanged. Same change as PentaxTether 0.1.3; tested with the simulated camera only.
 
 - Two DMGs from now on: Apple silicon and Universal, which also runs on Intel Macs.
 

@@ -66,7 +66,34 @@ public final class PentaxCamera: @unchecked Sendable {
         return try await setProp(PTPCode.dateTime, bytes: w.bytes)
     }
 
+    /// GetObjectHandles (0x1007) for every storage, every format, all folders.
+    public func objectHandles() async throws -> [UInt32] {
+        var r = ByteReader(try await ok(PTPOperation(PTPCode.getObjectHandles, [0xFFFF_FFFF, 0, 0]), timeout: 30).data)
+        return try r.u32Array(limit: 200_000)
+    }
+
+    public func objectInfo(_ handle: UInt32) async throws -> ObjectInfo {
+        try ObjectInfo(try await ok(PTPOperation(PTPCode.getObjectInfo, [handle])).data)
+    }
+
+    /// GetPartialObject (0x101B): up to `count` bytes from `offset`. Returned
+    /// as is, so the caller can tell OperationNotSupported from an error.
+    public func partialObject(_ handle: UInt32, offset: Int, count: Int, timeout: TimeInterval) async throws -> PTPResult {
+        try await run(PTPOperation(PTPCode.getPartialObject, [handle, UInt32(offset), UInt32(count)]), timeout: timeout)
+    }
+
+    /// GetObject (0x1009): the whole file in one data phase.
+    public func object(_ handle: UInt32, timeout: TimeInterval) async throws -> [UInt8] {
+        try await ok(PTPOperation(PTPCode.getObject, [handle]), timeout: timeout).data
+    }
+
     // MARK: Pentax vendor commands
+
+    /// ReceivedCreatedObject (0x9003): tells an older body that the photo with
+    /// this handle has been fetched. The photo stays on the memory card.
+    public func receivedCreatedObject(_ handle: UInt32) async throws -> PTPResult {
+        try await run(PTPOperation(PentaxOp.receivedCreatedObject, [handle]))
+    }
 
     /// SetVendorMode (0x9001), no data, parameters [13, model number, 1 on / 0 off,
     /// extension version, 0]. The second response parameter is a flags word.
@@ -136,6 +163,7 @@ public final class LoggingTransport: PTPTransport, @unchecked Sendable {
     private var repeatedConditions = 0
     /// Last descriptor seen per property, so unchanged re-reads aren't logged.
     private var lastDescriptors: [UInt32: [UInt8]] = [:]
+    private var lastHandles: [UInt8] = []
     private var liveFrames = 0
     private var liveFrameBytes = 0
     public var verbose: Bool {
@@ -176,6 +204,15 @@ public final class LoggingTransport: PTPTransport, @unchecked Sendable {
                 }
                 if unchanged { return result }
             }
+            if !verbose && result.isOK && operation.code == PTPCode.getObjectHandles {
+                // Polled every 2 s on bodies that use standard GetObject; log only changes.
+                let unchanged = lock.sync { () -> Bool in
+                    if lastHandles == result.data { return true }
+                    lastHandles = result.data
+                    return false
+                }
+                if unchanged { return result }
+            }
             if !verbose && result.isOK && operation.code == PentaxOp.getLiveViewFrame {
                 // Live view runs at about 15 frames a second: log the first frame,
                 // then one line per 150 frames.
@@ -196,7 +233,8 @@ public final class LoggingTransport: PTPTransport, @unchecked Sendable {
             line += " -> \(PTPCode.responseName(result.code)) \(ms)ms"
             if !result.params.isEmpty { line += " params=" + result.params.map { String(format: "0x%x", $0) }.joined(separator: ",") }
             if !result.data.isEmpty {
-                let limit = (operation.code == PentaxOp.getTransferFileDataBlock || operation.code == PentaxOp.getLiveViewFrame) ? 16 : 96
+                let limit = [PentaxOp.getTransferFileDataBlock, PentaxOp.getLiveViewFrame, PTPCode.getObject, PTPCode.getPartialObject]
+                    .contains(operation.code) ? 16 : 96
                 line += " data=\(result.data.count)B [\(Hex.string(result.data, limit: verbose ? 256 : limit))]"
             }
             log(line)

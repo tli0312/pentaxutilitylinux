@@ -109,6 +109,8 @@ public enum PTPCode {
     // Responses
     public static let ok: UInt16 = 0x2001
     public static let generalError: UInt16 = 0x2002
+    public static let operationNotSupported: UInt16 = 0x2005
+    public static let invalidObjectHandle: UInt16 = 0x2009
     public static let deviceBusy: UInt16 = 0x2019
 
     // Standard operations
@@ -117,10 +119,14 @@ public enum PTPCode {
     public static let closeSession: UInt16 = 0x1003
     public static let getStorageIDs: UInt16 = 0x1004
     public static let getStorageInfo: UInt16 = 0x1005
+    public static let getObjectHandles: UInt16 = 0x1007
+    public static let getObjectInfo: UInt16 = 0x1008
+    public static let getObject: UInt16 = 0x1009
     public static let initiateCapture: UInt16 = 0x100E
     public static let getDevicePropDesc: UInt16 = 0x1014
     public static let getDevicePropValue: UInt16 = 0x1015
     public static let setDevicePropValue: UInt16 = 0x1016
+    public static let getPartialObject: UInt16 = 0x101B
 
     // Standard properties
     public static let batteryLevel: UInt16 = 0x5001
@@ -132,6 +138,7 @@ public enum PTPCode {
             0x1004: "GetStorageIDs", 0x1005: "GetStorageInfo", 0x1007: "GetObjectHandles",
             0x1008: "GetObjectInfo", 0x1009: "GetObject", 0x100E: "InitiateCapture",
             0x1014: "GetDevicePropDesc", 0x1015: "GetDevicePropValue", 0x1016: "SetDevicePropValue",
+            0x101B: "GetPartialObject",
             0x9001: "Pentax.SetVendorMode", 0x9002: "Pentax.CameraShutdown",
             0x9003: "Pentax.ReceivedCreatedObject", 0x9004: "Pentax.SetCardWritingMode",
             0x9006: "Pentax.GetLiveViewFrame", 0x9007: "Pentax.GetSubImage", 0x9008: "Pentax.GetMainImage",

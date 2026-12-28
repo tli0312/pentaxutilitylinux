@@ -22,7 +22,7 @@ swift run RunTests
 
 They include a full connect, shoot and download run against a simulated camera, the focus check, dark frame and fine-tune shots, the Camera Info reads, the shutter count reader, the histogram and peaking, the hot pixel and dust finders, the health log's summary and CSV, the sharpness measure and the Pixel Shift merge, and the viewer's folder logic. They are a small program rather than `swift test`, because `swift test` needs XCTest, which comes only with full Xcode, not with the Command Line Tools.
 
-To try a build with a camera, follow [TESTING.md](TESTING.md).
+To try a build with a camera, follow [TESTING.md](TESTING.md). [ARCHITECTURE.md](ARCHITECTURE.md) shows how this app and its Windows and Linux versions fit together.
 
 ## How it's laid out
 

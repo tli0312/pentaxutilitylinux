@@ -6,6 +6,10 @@ No Java, no Rosetta and no driver to install: it talks to the camera through mac
 
 **[Download the latest version](https://github.com/tli0312/PentaxUtility/releases)** · macOS 14 Sonoma or later · Apple silicon and Intel · free and open source (GPLv3)
 
+This is the Mac version of PentaxUtility, and the one the others are built from. [PentaxUtility for Windows](https://github.com/tli0312/pentaxutilitywindows) and [PentaxUtility for Linux](https://github.com/tli0312/pentaxutilitylinux) have the same tools and share this app's camera and measuring code. Version numbers match across the three.
+
+> **On a Windows PC or Linux computer?** Get [PentaxUtility for Windows](https://github.com/tli0312/pentaxutilitywindows/releases) or [PentaxUtility for Linux](https://github.com/tli0312/pentaxutilitylinux/releases) instead. This page is for the Mac version.
+
 ![Star Focus Meter on a K-1 with test shots, the star size graphed against the focus position, and Find Best Focus](docs/screenshots/star-focus-meter.png)
 
 ## What it does
@@ -263,6 +267,8 @@ PentaxTether and Tether Viewer still work and can stay installed. Run only one c
 
 ## Build it yourself
 
+New to the code? [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the Mac, Windows and Linux apps are put together, which languages and frameworks each uses, and how the three repositories build on each other.
+
 You need the Xcode Command Line Tools (or full Xcode). If `swift --version` doesn't print a version, install them with `xcode-select --install`.
 
 ```sh
@@ -277,11 +283,17 @@ These make `build/PentaxUtility-<version>-AppleSilicon.dmg` and `build/PentaxUti
 SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=yourprofile scripts/make-dmg.sh
 ```
 
-To run the tests, `swift run RunTests`. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how the code is laid out, [docs/PROTOCOL.md](docs/PROTOCOL.md) lists the camera commands, and [docs/TESTING.md](docs/TESTING.md) is the checklist for trying a build with a camera.
+To run the tests, `swift run RunTests`. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the overview of all three apps, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how this one's code is laid out, [docs/PROTOCOL.md](docs/PROTOCOL.md) lists the camera commands, and [docs/TESTING.md](docs/TESTING.md) is the checklist for trying a build with a camera.
+
+## Fork it and make it yours
+
+Want a tool that isn't here, support for another body, or a different take on a screen? Please fork the repository and try it. That's what open source is for, and the Windows and Linux versions were built from this one in just that way. There are 171 tests (`swift run RunTests`), and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where each kind of change belongs; a fix to the camera or measuring code here reaches the Windows and Linux versions too. A fork keeps the GPLv3 licence. If you make something others would like, open an issue or a pull request to tell us about it.
 
 ## Credits and licence
 
 PentaxUtility is free software under the GNU GPL version 3 (see [LICENSE](LICENSE)).
+
+**Written by [Claude](https://claude.ai), Anthropic's AI assistant.** Claude wrote the Mac app's code, tests, build scripts and documents, starting from PentaxTether. The maintainer set the goals, chose the plan and tested each build on a K-1, a KP and a K-3 Mark III, sending back logs until it worked.
 
 The camera command formats come from published documentation and testing in the ian-morgan99 fork of libgphoto2 (LGPL-2.1), which describes Ricoh IMAGE Transmitter 2's USB protocol, and from PentaxWifi's USB feature list. No code from either project, and nothing from Ricoh's closed camera SDK, is included.
 

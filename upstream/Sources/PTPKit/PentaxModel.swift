@@ -3,6 +3,9 @@ import Foundation
 /// Pentax vendor PTP operation and property codes (vendor extension 0x0000000D).
 public enum PentaxOp {
     public static let setVendorMode: UInt16 = 0x9001
+    /// Older bodies' acknowledgement after a photo was fetched with standard
+    /// GetObject: one parameter, the object handle.
+    public static let receivedCreatedObject: UInt16 = 0x9003
     public static let getLiveViewFrame: UInt16 = 0x9006
     public static let getTransferCandidateFileInfo: UInt16 = 0x900B
     public static let getCamFileOperationCommand: UInt16 = 0x900C
@@ -47,6 +50,12 @@ public struct PentaxModel: Sendable, Equatable {
     public var focusFamily: PentaxFocusFamily
     /// Whether this body has been seen working with PentaxTether itself.
     public var testedWithPentaxTether: Bool
+    /// Whether the body has the newer "transfer candidate" download commands
+    /// (0x900B to 0x900E). IMAGE Transmitter 2 marks the 645Z without them: it
+    /// fetches photos with standard PTP GetObject and acknowledges them with
+    /// 0x9003 instead. A body listed as true still falls back to that path if
+    /// it answers 0x900B with OperationNotSupported.
+    public var newTransfer: Bool = true
 
     public static let usbVendorID = 0x25FB
 
@@ -65,7 +74,9 @@ public struct PentaxModel: Sendable, Equatable {
     ]
 
     /// Model numbers and focus families as published by the libgphoto2 Pentax
-    /// research fork (docs/pentax). The K-1, KP and K-3 Mark III rows were
+    /// research fork (docs/pentax). The 645Z has no new-transfer commands there,
+    /// which a user's 645Z (firmware 1.30) confirmed in December 2026 by
+    /// answering 0x900B with OperationNotSupported in PentaxTether. The K-1, KP and K-3 Mark III rows were
     /// confirmed on hardware with PentaxTether 0.1.1 on 12 December 2026
     /// (vendor mode, capture, download); the others are still unconfirmed.
     public static let all: [PentaxModel] = [
@@ -76,7 +87,7 @@ public struct PentaxModel: Sendable, Equatable {
         PentaxModel(name: "K-3 Mark III", modelPrefix: "PENTAX K-3 Mark III", usbProductID: 0x0189, modelNumber: 78420, extensionVersion: 1, focusFamily: .new, testedWithPentaxTether: true),
         PentaxModel(name: "K-70", modelPrefix: "PENTAX K-70", usbProductID: 0x017D, modelNumber: 78370, extensionVersion: 1, focusFamily: .old, testedWithPentaxTether: false),
         PentaxModel(name: "KF", modelPrefix: "PENTAX KF", usbProductID: 0x018E, modelNumber: 78520, extensionVersion: 1, focusFamily: .old, testedWithPentaxTether: false),
-        PentaxModel(name: "645Z", modelPrefix: "PENTAX 645Z", usbProductID: 0x0167, modelNumber: 77840, extensionVersion: 1, focusFamily: .old, testedWithPentaxTether: false),
+        PentaxModel(name: "645Z", modelPrefix: "PENTAX 645Z", usbProductID: 0x0167, modelNumber: 77840, extensionVersion: 1, focusFamily: .old, testedWithPentaxTether: false, newTransfer: false),
         PentaxModel(name: "K-3", modelPrefix: "PENTAX K-3", usbProductID: 0x0165, modelNumber: 77760, extensionVersion: 1, focusFamily: .old, testedWithPentaxTether: false),
     ]
 

@@ -2,6 +2,8 @@ The first Linux version of PentaxUtility: the same twelve tools as the Mac and W
 
 This is a beta. It has been tried on Ubuntu 22.04 with a K-1, KP and K-3 Mark III, but not yet in the Wayland session or on newer Ubuntu releases.
 
+Updated 28 December 2026: photos now download from the 645Z, the same fix as the Mac app's 1.0.2. The 645Z doesn't have the newer Pentax download commands the K-1, KP and K-3 Mark III use, so downloads failed with "OperationNotSupported (0x2005)". PentaxUtility now uses the standard USB photo commands on it. This hasn't been confirmed on a 645Z yet, so reports are welcome. Nothing changes for other cameras.
+
 How to install: download ONE of the two files below. You don't need both.
 - Most people: download pentaxutility_VERSION_amd64.deb, then run `sudo apt install ./pentaxutility_VERSION_amd64.deb` in the folder you downloaded it to. It installs the app, adds it to the app menu, and sets up the camera so you don't need root.
 - If you'd rather not install a package: download PentaxUtility-VERSION-linux-x86_64.tar.gz, unpack it where you want to keep it, and run `./install.sh` from its folder once.

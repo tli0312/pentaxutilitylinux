@@ -58,6 +58,55 @@ public struct DeviceInfo: Sendable {
     }
 }
 
+/// The standard PTP ObjectInfo dataset (GetObjectInfo, 0x1008). Used for
+/// bodies that hand over photos with standard GetObject, such as the 645Z.
+public struct ObjectInfo: Sendable {
+    public static let associationFormat: UInt16 = 0x3001
+
+    public var storageID: UInt32
+    public var format: UInt16
+    public var compressedSize: UInt32
+    public var parent: UInt32
+    public var fileName: String
+    public var captureDate: String
+
+    public init(_ bytes: [UInt8]) throws {
+        var r = ByteReader(bytes)
+        storageID = try r.u32()
+        format = try r.u16()
+        _ = try r.u16()              // protection status
+        compressedSize = try r.u32()
+        _ = try r.u16()              // thumb format
+        _ = try r.u32()              // thumb size
+        _ = try r.u32(); _ = try r.u32() // thumb width, height
+        _ = try r.u32(); _ = try r.u32() // image width, height
+        _ = try r.u32()              // bit depth
+        parent = try r.u32()
+        _ = try r.u16()              // association type
+        _ = try r.u32()              // association description
+        _ = try r.u32()              // sequence number
+        fileName = try r.ptpString()
+        captureDate = (try? r.ptpString()) ?? ""
+    }
+
+    /// A folder rather than a file.
+    public var isAssociation: Bool { format == ObjectInfo.associationFormat }
+
+    /// The size is unknown when the camera reports 0xFFFFFFFF (over 4 GB) or 0.
+    public var knownSize: Int? {
+        compressedSize == 0 || compressedSize == UInt32.max ? nil : Int(compressedSize)
+    }
+
+    /// File extension for a generated name when the camera gives none.
+    public var formatExtension: String {
+        switch format {
+        case 0x3801: return "JPG"
+        case 0x380D: return "TIF"
+        default: return "bin"
+        }
+    }
+}
+
 /// PTP data type codes for device property values.
 public enum PTPDataType: UInt16, Sendable {
     case int8 = 0x0001, uint8 = 0x0002, int16 = 0x0003, uint16 = 0x0004

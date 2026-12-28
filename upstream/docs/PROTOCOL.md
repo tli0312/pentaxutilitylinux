@@ -92,6 +92,20 @@ After a shot, the status block reports a waiting file. Then:
 
 A file that fails three times is skipped; Camera > Discard Stuck Photo sends 0x900E so the camera carries on.
 
+### Download on the 645Z (standard PTP)
+
+The 645Z doesn't have 0x900B to 0x900E. A 645Z with firmware 1.30 answered 0x900B with OperationNotSupported (0x2005) in PentaxTether while live view and 0x9011 worked (user report, December 2026). The libgphoto2 fork's notes on IMAGE Transmitter 2 agree: its 645Z model entry has no "new transfer" support, and the older bodies use standard PTP GetObject on the object handle, then 0x9003 ReceivedCreatedObject with that handle. *Inferred, not yet tested on a 645Z.*
+
+The engine does this for bodies marked without new transfer (the 645Z), and switches to it for the rest of the session on any body that answers 0x900B with OperationNotSupported:
+
+1. At connect, **0x1007** GetObjectHandles [0xFFFFFFFF, 0, 0] lists the files already on the card, which are left alone.
+2. While the status block reports a waiting file, or a shot from the app is on its way, it lists the handles every 0.5 s, otherwise every 2 s. Each new handle, in order, is a new photo (RAW+JPEG gives two).
+3. **0x1008** GetObjectInfo [handle] gives the file name and size.
+4. **0x101B** GetPartialObject [handle, offset, block size] reads the file in blocks of up to 2 MB. If the camera answers OperationNotSupported, **0x1009** GetObject [handle] reads it whole from then on.
+5. After the file is written, **0x9003** ReceivedCreatedObject [handle]. The photo stays on the card. *Whether the 645Z clears the waiting-file flag after this is not known yet; the log shows it.*
+
+The camera check report says which download path is in use and which of these commands DeviceInfo lists.
+
 A KP that is still writing the file can answer begin again: twice in a row, or after begin, seek and the first read. This was seen on an AF shot (InitiateCapture focus mode 3) taken 0.3 s after live view stopped, with a DNG; the candidate info had bytes 32 and 36 set to 1, which were 0 in every file that downloaded straight away, and the status block showed activity 0x2 and state 3 rather than state 46. Since 0.9.1 a second begin starts the file over instead of failing, with a 0.3 s pause each time and up to 80 restarts, and side shots wait 1 s after live view stops. What the two bytes mean is not known.
 
 ## Exposure settings

@@ -37,6 +37,18 @@ The version number matches the Mac version the build comes from.
    new Mac version.
 5. Add the new camera test steps that touch Linux to `docs/TESTING-LINUX.md`.
 
+## When the Mac app has a fix but no new release
+
+A fix can land on the Mac repo's main with the version unchanged, as the
+645Z download fix did in 1.0.2. If it is in PTPKit, ImageKit, the four shared
+ToolKit files or the tests, Linux needs only the Mac sync: check out that
+commit of the Mac repo and run `scripts/sync-upstream.sh main <Mac checkout>`.
+`upstream/UPSTREAM.lock` then names main and the commit. Push, and the
+"Linux build" workflow builds and tests it, and the build code in About
+changes while the version stays the same. Run `sync-windows.sh` only when the
+fix is in the Mac app's own window or session code, which reaches Linux
+through the Windows port.
+
 ## Refreshing the Linux patch
 
 After editing any of the folders that `sync-windows.sh` copies:

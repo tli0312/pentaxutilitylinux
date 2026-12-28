@@ -184,6 +184,15 @@ public struct CameraInfoReport: Sendable, Equatable {
     public var readAt: Date
 }
 
+/// How photos come off the camera.
+public enum TransferPath: String, Sendable {
+    /// Pentax "transfer candidate" commands 0x900B to 0x900E (K-1, KP, K-3 Mark III).
+    case candidate = "Pentax transfer candidate (0x900B)"
+    /// Standard PTP GetObjectInfo / GetPartialObject / GetObject, acknowledged
+    /// with Pentax 0x9003. Used by older bodies such as the 645Z.
+    case standard = "standard PTP GetObject"
+}
+
 public struct SavedPhoto: Sendable, Equatable {
     public var url: URL
     public var bytes: Int
@@ -276,6 +285,20 @@ public actor TetherEngine {
     private var consecutiveFailures = 0
     private var photosThisSession = 0
 
+    // Standard GetObject download (645Z and other bodies without 0x900B).
+    private var transferPath: TransferPath = .candidate
+    /// Files on the card that aren't new photos: those there at connect, and
+    /// those already downloaded. Nil until the first list is read.
+    private var knownHandles: Set<UInt32>?
+    private var skippedObjects: Set<UInt32> = []
+    private var objectFailures: [UInt32: Int] = [:]
+    private var lastHandleCheck = Date.distantPast
+    private var partialObjectWorks = true
+    private var flagSince: Date?
+    private var flagHandle: UInt32 = 0
+    private var flagHandled = false
+    private var warnedNoNewFile = false
+
     public init(transport: PTPTransport,
                 usbProductID: Int?,
                 config: EngineConfig,
@@ -367,6 +390,9 @@ public actor TetherEngine {
         }
         emit(.connected(summary(name: name)))
         guard vendorMode else { return }
+        transferPath = model.newTransfer ? .candidate : .standard
+        log("Download path: \(transferPath.rawValue)")
+        if transferPath == .standard { await readKnownHandles() }
         if let c = try? await camera.conditions() {
             lastConditions = c
             emit(.conditions(c))
@@ -421,10 +447,7 @@ public actor TetherEngine {
         if c != lastConditions { emit(.conditions(c)) }
         if let old = lastConditions, TetherEngine.exposureChanged(old, c) { exposureChangedSinceRefresh = true }
         lastConditions = c
-        if c.hasCandidate && !ignoredHandles.contains(c.candidateHandle) {
-            await download(handle: c.candidateHandle)
-            return
-        }
+        if await collectWaitingPhotos(c) { return }
         checkMissedShot()
         // Re-read the setting lists when the camera's dials changed something,
         // at most every 3 s, and otherwise every 10 s (shutter speed isn't in the
@@ -477,10 +500,7 @@ public actor TetherEngine {
             let c = try await camera.conditions()
             if c != lastConditions { emit(.conditions(c)) }
             lastConditions = c
-            if c.hasCandidate && !ignoredHandles.contains(c.candidateHandle) {
-                await download(handle: c.candidateHandle)
-                continue
-            }
+            if await collectWaitingPhotos(c) { continue }
             guard pendingCaptureDeadline != nil else { return }
             if checkMissedShot() { return }
             await sleep(0.1)
@@ -519,10 +539,8 @@ public actor TetherEngine {
             var c = try await camera.conditions()
             var waited = 0.0
             while c.isBusy && waited < 5 {
-                if c.hasCandidate && !ignoredHandles.contains(c.candidateHandle) {
-                    // The partner of a RAW+JPEG pair, or a photo taken on the camera.
-                    await download(handle: c.candidateHandle)
-                } else {
+                // The partner of a RAW+JPEG pair, or a photo taken on the camera.
+                if await collectWaitingPhotos(c) == false {
                     await sleep(0.25); waited += 0.25
                 }
                 c = try await camera.conditions()
@@ -580,7 +598,19 @@ public actor TetherEngine {
     private func download(handle: UInt32) async {
         let started = Date()
         do {
-            let info = try await camera.candidateInfo()
+            let info: PentaxCandidateInfo
+            do {
+                info = try await camera.candidateInfo()
+            } catch PTPError.response(let code, _) where code == PTPCode.operationNotSupported {
+                // The 645Z answers this way (December 2026 PentaxTether report):
+                // it has no transfer-candidate commands and hands photos over with
+                // standard GetObject instead. Switch for the rest of the session.
+                log("Pentax.GetTransferCandidateFileInfo isn't supported by this camera; switching to standard PTP download (GetObject) for this session")
+                transferPath = .standard
+                lastHandleCheck = .distantPast
+                _ = await downloadNewObjects(statusHandle: handle)
+                return
+            }
             let name = info.fileName ?? FileNaming.generatedName(extension: info.formatExtension)
             let side = sideShotKind(for: name)
             log("Candidate 0x\(String(handle, radix: 16)): \(name) format=\(info.format) quality=\(info.quality) size=\(info.sizeCode)")
@@ -671,6 +701,194 @@ public actor TetherEngine {
                 await sleep(0.5)
             }
         }
+    }
+
+    /// Downloads what the camera holds, by whichever path this body uses.
+    /// Returns true when it downloaded (or tried to download) a photo.
+    private func collectWaitingPhotos(_ c: PentaxConditions) async -> Bool {
+        if transferPath == .standard { return await standardStep(c) }
+        guard c.hasCandidate && !ignoredHandles.contains(c.candidateHandle) else { return false }
+        await download(handle: c.candidateHandle)
+        return true
+    }
+
+    // MARK: Standard GetObject download (645Z)
+
+    private func readKnownHandles() async {
+        do {
+            let handles = try await camera.objectHandles()
+            knownHandles = Set(handles)
+            log("Standard download: \(handles.count) files already on the card will be left alone")
+        } catch {
+            log("GetObjectHandles failed at connect: \(error). New photos will be found from the handle the camera reports")
+        }
+    }
+
+    /// One poll on the standard path. Looks for new files every 0.5 s while
+    /// the camera reports a waiting photo or a shot from the app is on its
+    /// way, and every 2 s otherwise (in case a body never sets the flag).
+    /// Returns true when a photo was saved.
+    private func standardStep(_ c: PentaxConditions) async -> Bool {
+        if c.hasCandidate {
+            if flagSince == nil || flagHandle != c.candidateHandle {
+                flagSince = Date()
+                flagHandle = c.candidateHandle
+                flagHandled = false
+                warnedNoNewFile = false
+            }
+        } else {
+            flagSince = nil
+            flagHandled = false
+            warnedNoNewFile = false
+        }
+        let busy = (c.hasCandidate && !flagHandled) || pendingCaptureDeadline != nil
+        guard Date().timeIntervalSince(lastHandleCheck) >= (busy ? 0.5 : 2) else { return false }
+        lastHandleCheck = Date()
+        let saved = await downloadNewObjects(statusHandle: c.hasCandidate ? c.candidateHandle : nil)
+        if saved > 0 {
+            if c.hasCandidate { flagHandled = true }
+            return true
+        }
+        if let since = flagSince, !flagHandled, !warnedNoNewFile, Date().timeIntervalSince(since) > 20 {
+            warnedNoNewFile = true
+            log("The camera has reported a waiting photo (handle 0x\(String(c.candidateHandle, radix: 16))) for 20 s, but no new file has appeared in GetObjectHandles")
+            emit(.problem("The camera says a photo is waiting, but no new file appeared on its memory card. Check that the camera is saving to a card, then choose Camera > Reconnect."))
+        }
+        return false
+    }
+
+    /// Finds the files that are new since the last look and downloads them in
+    /// handle order (with RAW+JPEG both arrive). Returns how many were saved.
+    private func downloadNewObjects(statusHandle: UInt32?) async -> Int {
+        var targets: [UInt32] = []
+        do {
+            let all = try await camera.objectHandles()
+            if let known = knownHandles {
+                targets = all.filter { !known.contains($0) && !skippedObjects.contains($0) }.sorted()
+            } else {
+                // No list from before the shot (the switch happened mid-session,
+                // or the first list failed): take the handle the camera reports,
+                // else the newest file, and treat everything else as old.
+                if let h = statusHandle, all.contains(h) {
+                    targets = [h]
+                } else if statusHandle != nil, let newest = all.max() {
+                    targets = [newest]
+                }
+                knownHandles = Set(all).subtracting(targets)
+                log("Standard download: no earlier file list, so \(all.count - targets.count) files on the card are treated as old" + (targets.isEmpty ? "" : "; downloading 0x\(String(targets[0], radix: 16))"))
+            }
+        } catch {
+            log("GetObjectHandles failed: \(error)")
+            if let h = statusHandle, knownHandles?.contains(h) != true, !skippedObjects.contains(h) { targets = [h] }
+        }
+        var saved = 0
+        for handle in targets {
+            if stopping || Task.isCancelled { break }
+            if await downloadObject(handle) { saved += 1 }
+        }
+        return saved
+    }
+
+    private func markKnown(_ handle: UInt32) {
+        if knownHandles == nil { knownHandles = [] }
+        knownHandles?.insert(handle)
+    }
+
+    /// GetObjectInfo, then the file, then 0x9003 to tell the camera it arrived.
+    private func downloadObject(_ handle: UInt32) async -> Bool {
+        let started = Date()
+        let hex = "0x" + String(handle, radix: 16)
+        do {
+            let info = try await camera.objectInfo(handle)
+            if info.isAssociation {
+                markKnown(handle)
+                return false
+            }
+            let name = FileNaming.safeCameraName(info.fileName) ?? FileNaming.generatedName(extension: info.formatExtension)
+            let side = sideShotKind(for: name)
+            log("New file \(hex): \(name) format=0x\(String(info.format, radix: 16)) size=\(info.compressedSize) storage=0x\(String(info.storageID, radix: 16))")
+            emit(.capture(.downloading(name: name, received: 0)))
+            let data = try await fetchObject(handle, info: info, name: name)
+            guard !data.isEmpty else { throw PTPError.malformed("the camera sent an empty file") }
+            if let size = info.knownSize, data.count != size {
+                throw PTPError.malformed("got \(data.count) of \(size) bytes")
+            }
+            let check = FileCheck.describe(data)
+            let url = try writer.write(data, folder: side.map { config.folder(for: $0) } ?? config.folder, preferredName: name)
+            let seconds = Date().timeIntervalSince(started)
+            log((side.map { "\($0.what) saved as " } ?? "Saved ") + "\(url.lastPathComponent): \(data.count) bytes in \(String(format: "%.2f", seconds)) s by GetObject, \(check)")
+            markKnown(handle)
+            objectFailures[handle] = nil
+            do {
+                let ack = try await camera.receivedCreatedObject(handle)
+                log("ReceivedCreatedObject \(hex): \(PTPCode.responseName(ack.code))")
+            } catch {
+                log("ReceivedCreatedObject \(hex) failed: \(error)")
+            }
+            pendingCaptureDeadline = nil
+            let saved = SavedPhoto(url: url, bytes: data.count, seconds: seconds, check: check)
+            if let side {
+                // Wait a few seconds more for the other half of a RAW+JPEG pair.
+                sideShotBaseName = TetherEngine.baseName(name)
+                sideShotUntil = Date().addingTimeInterval(5)
+                emit(.sideShotSaved(side, saved))
+            } else {
+                photosThisSession += 1
+                emit(.photoSaved(saved))
+            }
+            emit(.capture(.idle))
+            return true
+        } catch {
+            emit(.capture(.idle))
+            if let e = error as? PTPError, case .cancelled = e { return false }
+            let count = (objectFailures[handle] ?? 0) + 1
+            objectFailures[handle] = count
+            log("Download of file \(hex) failed (attempt \(count)): \(error)")
+            if count >= 3 {
+                skippedObjects.insert(handle)
+                emit(.problem("A photo couldn't be downloaded after 3 tries: \(error). It is still on the memory card."))
+            } else {
+                await sleep(0.5)
+            }
+            return false
+        }
+    }
+
+    /// Reads the file in blocks with GetPartialObject, so progress shows and no
+    /// single transfer is huge; falls back to one GetObject if the camera
+    /// doesn't have GetPartialObject or doesn't report the size.
+    private func fetchObject(_ handle: UInt32, info: ObjectInfo, name: String) async throws -> [UInt8] {
+        if partialObjectWorks, let size = info.knownSize {
+            var data: [UInt8] = []
+            data.reserveCapacity(size)
+            var lastProgress = Date()
+            var supported = true
+            while data.count < size {
+                if stopping || Task.isCancelled { throw PTPError.cancelled }
+                let request = min(size - data.count, max(64 * 1024, config.blockSize))
+                let r = try await camera.partialObject(handle, offset: data.count, count: request, timeout: 60)
+                if r.code == PTPCode.operationNotSupported && data.isEmpty {
+                    log("GetPartialObject isn't supported; using GetObject for whole files from now on")
+                    partialObjectWorks = false
+                    supported = false
+                    break
+                }
+                guard r.isOK else { throw PTPError.response(r.code, PTPCode.operationName(PTPCode.getPartialObject)) }
+                // Response parameter 1 is the number of bytes sent.
+                let valid = min(r.data.count, request, r.params.first.map(Int.init) ?? r.data.count)
+                guard valid > 0 else { throw PTPError.malformed("empty data block") }
+                data.append(contentsOf: r.data.prefix(valid))
+                if Date().timeIntervalSince(lastProgress) > 0.25 {
+                    lastProgress = Date()
+                    emit(.capture(.downloading(name: name, received: data.count)))
+                }
+            }
+            if supported { return data }
+        }
+        // About a second per megabyte on top of a minute, so a large file
+        // isn't cut off.
+        let timeout = 60 + Double(info.knownSize ?? 200_000_000) / 1_000_000
+        return try await camera.object(handle, timeout: timeout)
     }
 
     /// Which side shot a file arriving now belongs to, if any. After the first
@@ -941,9 +1159,7 @@ public actor TetherEngine {
             let c = try await camera.conditions()
             if c != lastConditions { emit(.conditions(c)) }
             lastConditions = c
-            if c.hasCandidate && !ignoredHandles.contains(c.candidateHandle) {
-                await download(handle: c.candidateHandle)
-            } else {
+            if await collectWaitingPhotos(c) == false {
                 checkMissedShot()
             }
         }
@@ -1089,6 +1305,12 @@ public actor TetherEngine {
         }
         add("Vendor mode active: \(vendorMode ? "yes" : "no")" + (vendorFlags.map { String(format: ", flags 0x%08X", $0) } ?? ""))
         add("Photos downloaded this session: \(photosThisSession)")
+        add("Download path: \(vendorMode ? transferPath.rawValue : "none (control mode off)")")
+        if let info = deviceInfo {
+            let ops = [PTPCode.getObjectHandles, PTPCode.getObjectInfo, PTPCode.getObject, PTPCode.getPartialObject,
+                       PentaxOp.getTransferCandidateFileInfo, PentaxOp.receivedCreatedObject]
+            add("Download commands listed in DeviceInfo: " + ops.map { String(format: "0x%04X ", $0) + (info.operations.contains($0) ? "yes" : "no") }.joined(separator: ", "))
+        }
         if let ids = try? await camera.storageIDsBytes() {
             add("\n== Storage IDs ==\n" + Hex.string(ids, limit: 64))
         }

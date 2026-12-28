@@ -44,6 +44,39 @@ final class FakePentaxCamera: PTPTransport, @unchecked Sendable {
     /// Shot commands that took a photo, and those that didn't.
     var photosTaken = 0
     var capturesIgnored = 0
+    var modelNumber: UInt32 = 77970
+
+    // Standard GetObject mode, as the 645Z: no 0x900B..0x900E, photos are
+    // objects on the card fetched with GetObjectInfo / GetPartialObject /
+    // GetObject and acknowledged with 0x9003.
+    var standardTransfer = false
+    var supportsPartialObject = true
+    /// Files on the card, by handle.
+    var objects: [UInt32: (name: String, data: [UInt8])] = [:]
+    var nextHandle: UInt32 = 0x0010_0001
+    var acknowledged: [UInt32] = []
+
+    /// Makes a 645Z-like body with some old files on its card.
+    static func standard645Z(fileSize: Int = 700_000, oldFiles: Int = 3) -> FakePentaxCamera {
+        let cam = FakePentaxCamera(fileSize: fileSize)
+        cam.model = "PENTAX 645Z"
+        cam.modelNumber = 77840
+        cam.standardTransfer = true
+        cam.fileName = "IMGP0100.JPG"
+        for i in 0..<oldFiles {
+            cam.objects[cam.nextHandle] = (name: String(format: "IMGP%04d.JPG", 90 + i), data: [0xFF, 0xD8, 0xFF, UInt8(i), 0xFF, 0xD9])
+            cam.nextHandle += 1
+        }
+        return cam
+    }
+
+    /// A new photo on the card, as after a shot, with the waiting-photo flag set.
+    func addStandardPhoto(_ name: String, _ data: [UInt8]) {
+        objects[nextHandle] = (name: name, data: data)
+        handle = nextHandle
+        nextHandle += 1
+        hasCandidate = true
+    }
 
     init(fileSize: Int = 1_000_000) {
         var bytes = [UInt8](repeating: 0, count: fileSize)
@@ -72,7 +105,7 @@ final class FakePentaxCamera: PTPTransport, @unchecked Sendable {
         case PTPCode.getDeviceInfo:
             return ok(FakePentaxCamera.deviceInfo(model: model, clock: clockText != nil, standardCapture: hasStandardCapture))
         case PentaxOp.setVendorMode:
-            guard op.params.count == 5, op.params[0] == 13, op.params[1] == 77970 else {
+            guard op.params.count == 5, op.params[0] == 13, op.params[1] == modelNumber else {
                 return PTPResult(code: PTPCode.generalError)
             }
             vendorMode = op.params[2] == 1
@@ -81,6 +114,51 @@ final class FakePentaxCamera: PTPTransport, @unchecked Sendable {
             guard vendorMode else { return PTPResult(code: PTPCode.generalError) }
             if !hasCandidate && !queuedFiles.isEmpty && Date() >= readyAt { nextFile() }
             return ok(conditionsBlock())
+        case PentaxOp.initiateCapture where standardTransfer:
+            photosTaken += 1
+            if rawPlusJpeg {
+                let stem = (fileName as NSString).deletingPathExtension
+                addStandardPhoto(stem + ".JPG", file)
+                addStandardPhoto(stem + ".DNG", [0x49, 0x49, 0x2A, 0x00] + Array(file.prefix(5000)))
+            } else {
+                addStandardPhoto(fileName, file)
+            }
+            return ok()
+        case PentaxOp.getTransferCandidateFileInfo where standardTransfer,
+             PentaxOp.getCamFileOperationCommand where standardTransfer,
+             PentaxOp.getTransferFileDataBlock where standardTransfer,
+             PentaxOp.deleteTransferCandidate where standardTransfer:
+            return PTPResult(code: PTPCode.operationNotSupported)
+        case PTPCode.getObjectHandles where standardTransfer:
+            var w = ByteWriter()
+            let handles = objects.keys.sorted()
+            w.u32(UInt32(handles.count)); handles.forEach { w.u32($0) }
+            return ok(w.bytes)
+        case PTPCode.getObjectInfo where standardTransfer:
+            guard let o = objects[op.params[0]] else { return PTPResult(code: PTPCode.invalidObjectHandle) }
+            var w = ByteWriter()
+            w.u32(0x0001_0001); w.u16(o.name.hasSuffix(".JPG") ? 0x3801 : 0x3000); w.u16(0)
+            w.u32(UInt32(o.data.count))
+            w.u16(0x3808); w.u32(0); w.u32(0); w.u32(0)
+            w.u32(8256); w.u32(6192); w.u32(24)
+            w.u32(0); w.u16(0); w.u32(0); w.u32(0)
+            w.ptpString(o.name)
+            w.ptpString("20261228T120000")
+            w.ptpString("")
+            w.ptpString("")
+            return ok(w.bytes)
+        case PTPCode.getPartialObject where standardTransfer && supportsPartialObject:
+            guard let o = objects[op.params[0]] else { return PTPResult(code: PTPCode.invalidObjectHandle) }
+            let start = min(Int(op.params[1]), o.data.count)
+            let end = min(start + Int(op.params[2]), o.data.count)
+            return ok(Array(o.data[start..<end]), params: [UInt32(end - start)])
+        case PTPCode.getObject where standardTransfer:
+            guard let o = objects[op.params[0]] else { return PTPResult(code: PTPCode.invalidObjectHandle) }
+            return ok(o.data)
+        case PentaxOp.receivedCreatedObject where standardTransfer:
+            acknowledged.append(op.params[0])
+            if op.params[0] == handle { hasCandidate = false }
+            return ok()
         case PentaxOp.initiateCapture:
             if skipCaptures > 0 || (busyWhileHolding && (hasCandidate || !queuedFiles.isEmpty)) {
                 skipCaptures = max(0, skipCaptures - 1)
