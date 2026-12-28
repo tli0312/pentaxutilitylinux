@@ -304,7 +304,7 @@ How the code is laid out:
 
 ## Fork it and make it yours
 
-Want a tool that isn't here, support for another body, a Flatpak, an ARM build for a Raspberry Pi, or a different take on the window? Please fork the repository and try it. That's what open source is for, and this app itself is built on the Mac and Windows versions in just that way. The engine has 171 tests and every push is built and checked on GitHub, so you can change things with some confidence, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where each kind of change belongs. A fork keeps the GPLv3 licence. If you make something others would like, open an issue or a pull request to tell us about it.
+Want a tool that isn't here, support for another body, a Flatpak, an ARM build for a Raspberry Pi, or a different take on the window? Please fork the repository and try it. That's what open source is for, and this app itself is built on the Mac and Windows versions in just that way. The engine has 179 tests and every push is built and checked on GitHub, so you can change things with some confidence, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows where each kind of change belongs. A fork keeps the GPLv3 licence. If you make something others would like, open an issue or a pull request to tell us about it.
 
 ## Credits and licence
 

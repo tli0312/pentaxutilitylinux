@@ -2,7 +2,7 @@
 
 The checklist for trying a build with a camera, on Ubuntu 22.04 (x86-64, the
 GNOME desktop) with a K-1, KP or K-3 Mark III. Every build is also checked on
-GitHub's machines with no camera: the engine's 171 tests, every tool opened in
+GitHub's machines with no camera: the engine's 179 tests, every tool opened in
 a virtual screen, and the .deb installed and removed on a clean Ubuntu 22.04.
 Go through it in order: parts 1 and 2 decide whether the rest can work. The
 results of the beta's camera test are at the end.

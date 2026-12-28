@@ -19,7 +19,7 @@ flowchart LR
     subgraph MAC["PentaxUtility (Mac)"]
         direction TB
         M1["PTPKit · ImageKit · ToolKit<br/>camera protocol, measuring, Pixel Shift<br/><i>Swift</i>"]
-        M2["171 tests<br/><i>swift run RunTests</i>"]
+        M2["179 tests<br/><i>swift run RunTests</i>"]
         M3["CameraKit: ImageCaptureCore"]
         M4["App: SwiftUI + AppKit"]
         M5["LibRaw 0.22.3"]
@@ -49,7 +49,7 @@ flowchart LR
 
 Three kinds of reuse, from strictest to loosest:
 
-1. **Copied unchanged.** Windows and Linux each keep the Mac app's code in `upstream/`, at the Mac release they match (`upstream/UPSTREAM.lock`). PTPKit (the camera protocol and tethering), ImageKit (the measuring and the Pixel Shift merge), four ToolKit files, LibRaw and the Mac's 171 tests are built straight from there. A fix in the Mac repository reaches the other two at their next sync.
+1. **Copied unchanged.** Windows and Linux each keep the Mac app's code in `upstream/`, at the Mac release they match (`upstream/UPSTREAM.lock`). PTPKit (the camera protocol and tethering), ImageKit (the measuring and the Pixel Shift merge), four ToolKit files, LibRaw and the Mac's tests (179 since the 645Z fix; Windows runs 171 until its next sync) are built straight from there. A fix in the Mac repository reaches the other two at their next sync.
 2. **Copied with a small patch.** Linux copies the Windows version's portable engine (`AppCore`, `ImagingBridge`, `ToolKit`, `PentaxCore`, `pentaxcli`, `CryptoKitShim`) with `scripts/sync-windows.sh`, at the commit in `WINDOWS.lock`, and applies `scripts/linux-changes.patch`: imports, folder names and the word Windows. That patch is a few dozen lines.
 3. **Ported.** The Windows window was written from the Mac app's SwiftUI screens, tool by tool, with the same words and order. The Linux window is that C# moved from WinUI 3 to Avalonia, with a thin layer (`app/PentaxUtility/Ui`) that keeps most screen code close to the Windows file it came from.
 
@@ -118,7 +118,7 @@ Rough sizes, in lines of code:
 | Camera | ImageCaptureCore | Windows Portable Devices (COM) | libusb 1.0 + udev |
 | RAW files | ImageIO, Core Image; LibRaw for Pixel Shift | LibRaw 0.22.3 | LibRaw 0.22.3 |
 | JPEG and PNG | ImageIO | stb_image, stb_image_write | stb_image, stb_image_write |
-| Tests | 171, `swift run RunTests` | the same 171, on Windows | the same 171, on Linux |
+| Tests | 179, `swift run RunTests` | 171, on Windows (before the 645Z fix) | the same 179, on Linux |
 | Package | DMG (ad-hoc signed) | Inno Setup installer and zip | .deb and tar.gz |
 | CI | build and test scripts run on a Mac | GitHub Actions, Windows | GitHub Actions, Ubuntu 22.04 container |
 | Licence | GPLv3 | GPLv3 | GPLv3 |
