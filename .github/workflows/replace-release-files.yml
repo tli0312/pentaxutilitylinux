@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
-          read -r name conclusion sha < <(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" \
+          IFS=$'\t' read -r name conclusion sha < <(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" \
             --jq '[.name, .conclusion, .head_sha] | @tsv')
           if [[ "$name" != "Linux build" || "$conclusion" != "success" ]]; then
             echo "Run ${RUN_ID} is \"$name\" ($conclusion), not a green Linux build." >&2
