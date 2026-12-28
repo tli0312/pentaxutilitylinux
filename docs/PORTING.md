@@ -49,6 +49,11 @@ changes while the version stays the same. Run `sync-windows.sh` only when the
 fix is in the Mac app's own window or session code, which reaches Linux
 through the Windows port.
 
+To put such a build on the release that already has that version, run the
+"Replace release files" workflow from the Actions page with the release's tag
+and the id of the green "Linux build" run. It checks SHA256SUMS and replaces
+the .deb, tar.gz and SHA256SUMS on the release with that run's files.
+
 ## Refreshing the Linux patch
 
 After editing any of the folders that `sync-windows.sh` copies:

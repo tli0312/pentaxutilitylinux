@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - "tools/PentaxProbe/**"
       - ".github/workflows/pentaxprobe.yml"
+      - ".github/workflows/replace-release-files.yml"
   pull_request:
   workflow_dispatch:
 

@@ -1,0 +1,59 @@
+name: Replace release files
+
+# Puts the .deb, tar.gz and SHA256SUMS of an earlier green "Linux build" run
+# on an existing release, in place of its files. For a fix that keeps the
+# version number, such as the 645Z download fix in 1.0.2. Run it by hand from
+# the Actions page with the release's tag and the build run's id; the files
+# are copied unchanged, so About shows that run's build code.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, such as v1.0.2"
+        required: true
+      run_id:
+        description: "Id of the green Linux build run whose files to use"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  replace:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Find the build's commit
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          read -r name conclusion sha < <(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" \
+            --jq '[.name, .conclusion, .head_sha] | @tsv')
+          if [[ "$name" != "Linux build" || "$conclusion" != "success" ]]; then
+            echo "Run ${RUN_ID} is \"$name\" ($conclusion), not a green Linux build." >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: PentaxUtility-linux-${{ steps.run.outputs.sha }}
+          path: dist
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Check and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd dist
+          ls -la
+          sha256sum -c SHA256SUMS
+          version="${TAG#v}"
+          test -f "pentaxutility_${version}_amd64.deb"
+          test -f "PentaxUtility-${version}-linux-x86_64.tar.gz"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
+          gh release upload "$TAG" ./* --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Release $TAG now has the files of build ${{ steps.run.outputs.sha }}."
